@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { forecastUrl, isOutdated, locate, parseForecast, parsePlaces, roundCoordinate, searchUrl } from '../js/weather.js';
+
+test('coordinates are rounded to 3 decimals', () => {
+  assert.equal(roundCoordinate(46.61834), 46.618);
+  assert.equal(roundCoordinate(-13.8506), -13.851);
+});
+
+test('request addresses', () => {
+  assert.equal(
+    forecastUrl({ lat: 46.618, lon: 13.851 }),
+    'https://api.open-meteo.com/v1/forecast?latitude=46.618&longitude=13.851&current=temperature_2m,relative_humidity_2m&timezone=auto',
+  );
+  assert.match(searchUrl('Zürich & Co', 'de'), /name=Z%C3%BCrich\+%26\+Co&count=6&language=de&format=json$/);
+});
+
+test('weather time is converted with the offset of the place', () => {
+  const weather = parseForecast({
+    utc_offset_seconds: 3600,
+    current: { time: '2026-12-30T19:45', temperature_2m: -1.5, relative_humidity_2m: 88 },
+  });
+  assert.deepEqual(weather, { t: -1.5, rh: 88, at: Date.UTC(2026, 11, 30, 18, 45) });
+});
+
+test('incomplete weather answers are refused', () => {
+  assert.throws(() => parseForecast({}));
+  assert.throws(() =>
+    parseForecast({ utc_offset_seconds: 0, current: { time: '2026-12-30T19:45', temperature_2m: null, relative_humidity_2m: 88 } }),
+  );
+});
+
+test('values are outdated after more than 60 minutes', () => {
+  assert.equal(isOutdated(0, 60 * 60_000), false);
+  assert.equal(isOutdated(0, 60 * 60_000 + 1), true);
+});
+
+test('place search without results', () => assert.deepEqual(parsePlaces({ generationtime_ms: 1 }), []));
+
+test('location errors', async () => {
+  const failing = (code) => ({ getCurrentPosition: (_, fail) => fail({ code }) });
+  await assert.rejects(locate(failing(1)), /denied/);
+  await assert.rejects(locate(failing(2)), /noPosition/);
+  await assert.rejects(locate(failing(3)), /noPosition/);
+  await assert.rejects(locate(null), /noPosition/);
+});

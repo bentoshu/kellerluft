@@ -1,0 +1,266 @@
+// Drives the real page in a browser. Needs Playwright: node tests/browser.js [screenshot folder]
+// Weather and place answers are simulated here in the format of the Open-Meteo documentation.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname } from 'node:path';
+
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+const shots = process.argv[2];
+const root = new URL('../', import.meta.url);
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+
+// Served from /kellerluft/, as on GitHub Pages.
+const server = createServer(async (req, res) => {
+  const path = new URL(req.url, 'http://x').pathname.replace(/^\/kellerluft\//, '') || 'index.html';
+  try {
+    const body = await readFile(new URL(path, root));
+    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'text/plain' }).end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((resolve) => server.listen(0, resolve));
+const address = `http://localhost:${server.address().port}/kellerluft/`;
+
+const browser = await chromium.launch();
+const NOW = new Date('2026-12-30T18:50:00Z');
+const answer = (t, rh) => ({
+  utc_offset_seconds: 3600,
+  current: { time: '2026-12-30T19:45', interval: 900, temperature_2m: t, relative_humidity_2m: rh },
+});
+
+async function open(device, options = {}, prepare = async () => {}) {
+  const context = await browser.newContext({ ...devices[device], locale: 'en-GB', timezoneId: 'Europe/Zurich', serviceWorkers: 'block', ...options });
+  const page = await context.newPage();
+  page.problems = [];
+  page.on('pageerror', (e) => page.problems.push(e.message));
+  page.on('console', (m) => /Content Security/.test(m.text()) && page.problems.push(m.text()));
+  page.requests = [];
+  await context.route('https://api.open-meteo.com/**', (route) => {
+    page.requests.push(route.request().url());
+    return route.fulfill({ json: answer(-1.5, 88), headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.clock.install({ time: NOW });
+  await prepare(page, context);
+  await page.goto(address);
+  return { page, context };
+}
+
+const verdict = (page) => page.locator('#verdict').getAttribute('data-verdict');
+const text = (page, id) => page.locator(id).innerText();
+async function type(page, values) {
+  for (const [id, value] of Object.entries(values)) await page.fill(`#${id}`, value);
+}
+const here = { permissions: ['geolocation'], geolocation: { latitude: 47.05017, longitude: 8.30934 } };
+const failLocation = (code) => (page) =>
+  page.addInitScript((c) => {
+    navigator.geolocation.getCurrentPosition = (_, fail) => fail({ code: c });
+  }, code);
+
+const checks = {
+  async 'location fills both fields with one tap, and nothing is asked on load'(device) {
+    const { page, context } = await open(device, here, (p) =>
+      p.addInitScript(() => {
+        window.asked = 0;
+        const real = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+        navigator.geolocation.getCurrentPosition = (...a) => (window.asked++, real(...a));
+      }),
+    );
+    assert.equal(await page.evaluate('window.asked'), 0);
+    assert.equal(page.requests.length, 0);
+    await type(page, { indoorT: '16', indoorRh: '71' });
+    await page.click('#locate');
+    await page.waitForSelector('#verdict[data-verdict=open]');
+    assert.equal(await page.inputValue('#outdoorT'), '-1.5');
+    assert.equal(await page.inputValue('#outdoorRh'), '88');
+    assert.match(page.requests[0], /latitude=47\.05&longitude=8\.309&/);
+    assert.equal(await text(page, '#outdoor-source'), 'Open-Meteo, 19:45 · my location');
+    assert.match(await text(page, '#tips'), /5 to 10 minutes/);
+
+    await page.fill('#outdoorT', '3');
+    assert.match(await text(page, '#outdoor-source'), /^entered by hand, 19:50$/);
+    await context.close();
+  },
+
+  async 'permission denied and no position still allow a verdict by hand'(device) {
+    for (const [code, message] of [[1, /Location access is off/], [3, /was not found/]]) {
+      const { page, context } = await open(device, {}, failLocation(code));
+      await page.click('#locate');
+      await page.waitForFunction(() => document.querySelector('#message p').textContent.length > 40);
+      assert.match(await text(page, '#message p'), message);
+      assert.ok(await page.isVisible('#retry'));
+      assert.ok(await page.isVisible('#open-search'));
+      await type(page, { outdoorT: '16', outdoorRh: '80', indoorT: '16', indoorRh: '71' });
+      assert.equal(await verdict(page), 'closed');
+      await context.close();
+    }
+  },
+
+  async 'weather failure keeps typed values'(device) {
+    const { page, context } = await open(device, here);
+    await context.route('https://api.open-meteo.com/**', (r) => r.abort());
+    await type(page, { outdoorT: '2,5', outdoorRh: '90', indoorT: '8', indoorRh: '85' });
+    await page.click('#locate');
+    await page.waitForSelector('#retry:visible');
+    assert.match(await text(page, '#message p'), /could not be loaded/);
+    assert.equal(await page.inputValue('#outdoorT'), '2,5');
+    assert.equal(await verdict(page), 'open');
+    await context.close();
+  },
+
+  async 'a late answer does not overwrite typed values'(device) {
+    const { page, context } = await open(device, here);
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    await context.route('https://api.open-meteo.com/**', async (r) => {
+      await gate;
+      await r.fulfill({ json: answer(20, 50), headers: { 'access-control-allow-origin': '*' } });
+    });
+    const asked = page.waitForRequest(/api\.open-meteo/);
+    await page.click('#locate');
+    await asked;
+    await page.fill('#outdoorT', '7');
+    const done = page.waitForResponse(/api\.open-meteo/);
+    release();
+    await done;
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    assert.equal(await page.inputValue('#outdoorT'), '7');
+    assert.match(await text(page, '#outdoor-source'), /entered by hand/);
+    await context.close();
+  },
+
+  async 'old values are marked and can be refreshed'(device) {
+    const { page, context } = await open(device, here);
+    await type(page, { indoorT: '16', indoorRh: '71' });
+    await page.click('#locate');
+    await page.waitForSelector('#verdict[data-verdict=open]');
+    assert.ok(await page.isHidden('#outdated'));
+    await page.clock.runFor(57 * 60_000);
+    assert.ok(await page.isVisible('#outdated'));
+    assert.ok(await page.isVisible('#verdict-old'));
+    const before = page.requests.length;
+    await page.click('#refresh');
+    await page.waitForFunction(() => document.querySelector('#message p').textContent === '');
+    assert.equal(page.requests.length, before + 1);
+    await context.close();
+  },
+
+  async 'place search, stored values and language switch'(device) {
+    const { page, context } = await open(device);
+    let results = { results: [{ name: 'Villach', admin1: 'Carinthia', country: 'Austria', latitude: 46.61028, longitude: 13.85583 }] };
+    await context.route('https://geocoding-api.open-meteo.com/**', (r) =>
+      r.fulfill({ json: results, headers: { 'access-control-allow-origin': '*' } }),
+    );
+    await type(page, { indoorT: '16', indoorRh: '71' });
+    await page.click('#open-search');
+    await page.fill('#place', 'Villach');
+    await page.press('#place', 'Enter');
+    await page.click('#places button');
+    await page.waitForSelector('#verdict[data-verdict=open]');
+    assert.match(await text(page, '#outdoor-source'), /· Villach$/);
+    results = {};
+    await page.click('#open-search');
+    await page.fill('#place', 'xyzxyz');
+    await page.press('#place', 'Enter');
+    await page.waitForFunction(() => /No place found/.test(document.querySelector('#message p').textContent));
+
+    await page.clock.runFor(26 * 60 * 60_000);
+    const count = page.requests.length;
+    await page.reload();
+    assert.equal(await page.inputValue('#indoorT'), '16');
+    assert.match(await text(page, '#indoor-source'), /Saved reading from .*30 Dec 2026.*19:50/);
+    assert.equal(await page.inputValue('#outdoorT'), '');
+    assert.equal(await verdict(page), 'none');
+    assert.equal(page.requests.length, count);
+    assert.equal(await text(page, '#load-last'), 'Load for Villach');
+    await page.click('[data-language=de]');
+    assert.equal(await text(page, 'h1'), 'Soll ich das Kellerfenster öffnen?');
+    await page.reload();
+    assert.equal(await text(page, 'h1'), 'Soll ich das Kellerfenster öffnen?');
+    await context.close();
+  },
+
+  async 'entry errors, minus key and tap targets'(device) {
+    const { page, context } = await open(device);
+    await type(page, { outdoorT: '60', outdoorRh: '0', indoorT: 'abc' });
+    await page.locator('#indoorRh').focus();
+    assert.equal(await text(page, '#outdoorT-error'), '−30 to 50 °C');
+    assert.equal(await text(page, '#outdoorRh-error'), '1 to 100%');
+    assert.equal(await text(page, '#indoorT-error'), 'Enter a number');
+    assert.equal(await verdict(page), 'none');
+    await page.fill('#outdoorT', '4');
+    await page.locator('.sign').first().click();
+    assert.equal(await page.inputValue('#outdoorT'), '-4');
+    const small = await page.$$eval('button, summary, .switch, .entry input, footer a', (els) =>
+      els.filter((e) => e.offsetParent).map((e) => [e.textContent || e.id, e.getBoundingClientRect()])
+        .filter(([, r]) => r.height < 44 || r.width < 44).map(([n, r]) => `${n} ${r.width}x${r.height}`));
+    assert.deepEqual(small, []);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+    await context.close();
+  },
+
+  async 'opens offline after the first visit, without stored weather'(device) {
+    const { page, context } = await open(device, { ...here, serviceWorkers: 'allow' });
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) {
+        await new Promise((r) => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }));
+      }
+    });
+    await page.click('#locate');
+    await page.waitForFunction(() => document.querySelector('#outdoorT').value !== '');
+    const cached = await page.evaluate(async () => {
+      const keys = await caches.keys();
+      return (await Promise.all(keys.map(async (k) => (await (await caches.open(k)).keys()).map((r) => r.url)))).flat();
+    });
+    assert.ok(cached.length > 5 && cached.every((url) => !url.includes('open-meteo')));
+    await context.unroute('https://api.open-meteo.com/**');
+    await context.setOffline(true);
+    await page.reload();
+    assert.equal(await page.inputValue('#outdoorT'), '');
+    await page.click('#locate');
+    await page.waitForSelector('#retry:visible');
+    await type(page, { outdoorT: '18', outdoorRh: '54', indoorT: '16', indoorRh: '71' });
+    assert.equal(await verdict(page), 'open');
+    await context.close();
+  },
+};
+
+let failed = 0;
+await Promise.all(
+  ['iPhone 15', 'Pixel 7'].map(async (device) => {
+    for (const [name, check] of Object.entries(checks)) {
+      try {
+        await check(device);
+        console.log(`ok   ${device}: ${name}`);
+      } catch (error) {
+        failed += 1;
+        console.log(`FAIL ${device}: ${name}\n     ${error.message}`);
+      }
+    }
+  }),
+);
+
+if (shots) {
+  const scenes = [
+    ['open-light-de', 'light', 'de-CH', { outdoorT: '2', outdoorRh: '90', indoorT: '8', indoorRh: '85' }],
+    ['closed-dark-en', 'dark', 'en-GB', { outdoorT: '16', outdoorRh: '80', indoorT: '16', indoorRh: '71' }],
+    ['brief-light-en', 'light', 'en-GB', { outdoorT: '16', outdoorRh: '66', indoorT: '16', indoorRh: '71' }],
+    ['empty-light-de', 'light', 'de-CH', {}],
+  ];
+  for (const [name, colorScheme, locale, values] of scenes) {
+    const { page, context } = await open('iPhone 15', { colorScheme, locale });
+    await type(page, values);
+    await page.evaluate(() => document.activeElement.blur());
+    if (name.startsWith('open')) await page.click('summary');
+    await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+    assert.deepEqual(page.problems, []);
+    await context.close();
+  }
+}
+
+await browser.close();
+server.close();
+process.exitCode = failed ? 1 : 0;

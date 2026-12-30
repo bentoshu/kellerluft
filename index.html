@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com; object-src 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#eceff0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14191c" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-title" content="Kellerluft">
+  <title>Kellerluft</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1 data-t="title"></h1>
+      <div class="languages" role="group" data-t-label="language">
+        <button type="button" data-language="de" lang="de" aria-label="Deutsch">DE</button>
+        <button type="button" data-language="en" lang="en" aria-label="English">EN</button>
+      </div>
+    </header>
+
+    <section aria-labelledby="outdoor-title">
+      <h2 id="outdoor-title" data-t="outdoor"></h2>
+      <div class="actions">
+        <button type="button" id="locate" class="primary" data-t="useLocation"></button>
+        <button type="button" id="load-last" hidden></button>
+        <button type="button" id="open-search" aria-expanded="false" aria-controls="search" data-t="searchPlace"></button>
+      </div>
+      <form id="search" hidden>
+        <label for="place" data-t="placeLabel"></label>
+        <div class="search-row">
+          <input id="place" type="search" autocomplete="off" enterkeyhint="search" minlength="2" required>
+          <button type="submit" data-t="search"></button>
+        </div>
+        <ul id="places"></ul>
+      </form>
+      <div id="message" role="status"><p></p><button type="button" id="retry" data-t="retry" hidden></button></div>
+      <div class="pair" id="outdoor-fields"></div>
+      <div class="source">
+        <p id="outdoor-source"></p>
+        <p id="outdated" class="warning" hidden><span data-t="outdated"></span></p>
+        <button type="button" id="refresh" data-t="refresh" hidden></button>
+      </div>
+      <p class="note" data-t="modelNote"></p>
+    </section>
+
+    <section aria-labelledby="indoor-title">
+      <h2 id="indoor-title" data-t="indoor"></h2>
+      <div class="pair" id="indoor-fields"></div>
+      <p class="source" id="indoor-source"></p>
+      <label class="switch">
+        <span data-t="laundry"></span>
+        <input type="checkbox" role="switch" id="laundry">
+      </label>
+    </section>
+
+    <section id="verdict" aria-live="polite" data-verdict="none">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <rect class="frame" x="8" y="8" width="32" height="32" rx="2"/>
+        <path class="sash sash-closed" d="M24 8v32M8 24h32"/>
+        <path class="sash sash-brief" d="M8 8l8 5v32l-8-5M22 24h12m-4-4 4 4-4 4"/>
+        <path class="sash sash-open" d="M8 8l-5 6v31l5-5M16 18h16m-4-4 4 4-4 4M16 30h16m-4-4 4 4-4 4"/>
+        <path class="sash sash-neutral" d="M17 20h14M17 28h14"/>
+      </svg>
+      <div>
+        <p id="verdict-text"></p>
+        <p id="verdict-temperature"></p>
+        <p id="verdict-old" hidden data-t="basedOnOld"></p>
+        <ul id="tips"></ul>
+      </div>
+    </section>
+
+    <details>
+      <summary data-t="details"></summary>
+      <dl>
+        <div><dt data-t="waterIndoor"></dt><dd id="ah-indoor"></dd></div>
+        <div><dt data-t="waterOutdoor"></dt><dd id="ah-outdoor"></dd></div>
+        <div><dt data-t="difference"></dt><dd id="ah-difference"></dd></div>
+        <div><dt data-t="source"></dt><dd id="detail-source"></dd></div>
+      </dl>
+    </details>
+
+    <footer><a href="https://open-meteo.com/" target="_blank" rel="noopener" data-t="credit"></a></footer>
+  </main>
+
+  <template id="field">
+    <div class="field">
+      <label></label>
+      <div class="entry">
+        <button type="button" class="sign" data-t-label="toggleSign">±</button>
+        <input type="text" inputmode="decimal" autocomplete="off" maxlength="8">
+        <span class="unit" aria-hidden="true"></span>
+      </div>
+      <p class="error"></p>
+    </div>
+  </template>
+</body>
+</html>
