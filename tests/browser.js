@@ -42,6 +42,8 @@ async function open(device, options = {}, prepare = async () => {}) {
     page.requests.push(route.request().url());
     return route.fulfill({ json: answer(-1.5, 88), headers: { 'access-control-allow-origin': '*' } });
   });
+  page.mapRequests = [];
+  page.on('request', (r) => /openstreetmap/.test(r.url()) && page.mapRequests.push(r.url()));
   await page.clock.install({ time: NOW });
   await prepare(page, context);
   await page.goto(address);
@@ -76,11 +78,21 @@ const checks = {
     assert.equal(await page.inputValue('#outdoorT'), '-1.5');
     assert.equal(await page.inputValue('#outdoorRh'), '88');
     assert.match(page.requests[0], /latitude=47\.05&longitude=8\.309&/);
-    assert.equal(await text(page, '#outdoor-source'), 'Open-Meteo, 19:45 · my location');
+    assert.equal(await text(page, '#outdoor-source'), 'Open-Meteo, 19:45 · 47.050, 8.309');
+    assert.equal(
+      await page.getAttribute('#outdoor-source a', 'href'),
+      'https://www.openstreetmap.org/?mlat=47.05&mlon=8.309#map=15/47.05/8.309',
+    );
+    await page.click('summary');
+    assert.equal(await text(page, '#detail-source'), 'Open-Meteo, 19:45 · 47.050, 8.309');
+    assert.deepEqual(page.mapRequests, []);
     assert.match(await text(page, '#tips'), /5 to 10 minutes/);
 
     await page.fill('#outdoorT', '3');
     assert.match(await text(page, '#outdoor-source'), /^entered by hand, 19:50$/);
+    assert.ok(await page.isHidden('#outdoor-source a'));
+    await page.reload();
+    assert.equal(await text(page, '#load-last'), 'Load for 47.050, 8.309');
     await context.close();
   },
 
@@ -160,6 +172,8 @@ const checks = {
     await page.click('#places button');
     await page.waitForSelector('#verdict[data-verdict=open]');
     assert.match(await text(page, '#outdoor-source'), /· Villach$/);
+    assert.match(await page.getAttribute('#outdoor-source a', 'href'), /mlat=46\.61&mlon=13\.856/);
+    assert.match(await text(page, 'footer'), /© 2026 Tobias Schürer · MIT licence\s+Weather data/);
     results = {};
     await page.click('#open-search');
     await page.fill('#place', 'xyzxyz');
@@ -193,6 +207,10 @@ const checks = {
     await page.fill('#outdoorT', '4');
     await page.locator('.sign').first().click();
     assert.equal(await page.inputValue('#outdoorT'), '-4');
+    await context.setGeolocation(here.geolocation);
+    await context.grantPermissions(['geolocation']);
+    await page.click('#locate');
+    await page.waitForSelector('#outdoor-source a:visible');
     const small = await page.$$eval('button, summary, .switch, .entry input, footer a', (els) =>
       els.filter((e) => e.offsetParent).map((e) => [e.textContent || e.id, e.getBoundingClientRect()])
         .filter(([, r]) => r.height < 44 || r.width < 44).map(([n, r]) => `${n} ${r.width}x${r.height}`));
@@ -253,6 +271,12 @@ if (shots) {
   for (const [name, colorScheme, locale, values] of scenes) {
     const { page, context } = await open('iPhone 15', { colorScheme, locale });
     await type(page, values);
+    if (name.startsWith('open')) {
+      await context.grantPermissions(['geolocation']);
+      await context.setGeolocation(here.geolocation);
+      await page.click('#locate');
+      await page.waitForSelector('#outdoor-source a:visible');
+    }
     await page.evaluate(() => document.activeElement.blur());
     if (name.startsWith('open')) await page.click('summary');
     await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });

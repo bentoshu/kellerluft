@@ -139,6 +139,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 
 .source { font-size: 0.9rem; }
 div.source { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+#outdoor-source a { display: inline-flex; align-items: center; min-width: 2.75rem; min-height: 2.75rem; color: var(--accent); }
 .source:empty { display: none; }
 .warning { color: var(--bad); font-weight: 600; }
 .note { font-size: 0.875rem; color: var(--quiet); }
@@ -164,10 +165,6 @@ div.source { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0
 }
 
 #verdict {
-  display: grid;
-  grid-template-columns: 3.5rem 1fr;
-  gap: 0.9rem;
-  align-items: start;
   padding: 1rem;
   border-radius: 0.75rem;
   background: var(--none);
@@ -184,12 +181,6 @@ div.source { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0
 #verdict-old { margin-top: 0.3rem; font-weight: 600; }
 #tips:empty { display: none; }
 #tips { margin-top: 0.5rem; padding-left: 1.1rem; list-style: disc; }
-#verdict svg { width: 3.5rem; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-.sash { display: none; }
-[data-verdict='open'] .sash-open,
-[data-verdict='brief'] .sash-brief,
-[data-verdict='neutral'] .sash-neutral,
-[data-verdict='closed'] .sash-closed { display: inline; }
 
 details { padding: 0 0.9rem; background: var(--panel); border-radius: 0.75rem; }
 summary { padding: 0.65rem 0; min-height: 2.75rem; cursor: pointer; font-weight: 600; }
@@ -198,4 +189,5 @@ dl div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.4r
 dt { color: var(--quiet); }
 dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 
-footer a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--quiet); font-size: 0.875rem; }
+footer { color: var(--quiet); font-size: 0.875rem; }
+footer a { display: inline-flex; align-items: center; min-height: 2.75rem; color: inherit; }

@@ -77,11 +77,34 @@ function setList(element, texts) {
 
 // ---------- Drawing ----------
 
+/** The found place's name, or the coordinates exactly as sent to Open-Meteo. */
+const placeLabel = ({ name, lat, lon }) => name ?? `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+
+const mapUrl = ({ lat, lon }) =>
+  `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=15/${lat}/${lon}`;
+
+/** Source line in which the place opens a map. Nothing is sent to the map before the tap. */
+function renderSource() {
+  const [text, link] = $('outdoor-source').children;
+  const place = state.outdoor?.place;
+  link.hidden = !place;
+  if (place) {
+    setText(link, placeLabel(place));
+    link.href = mapUrl(place);
+    link.setAttribute('aria-label', t('showOnMap', { place: placeLabel(place) }));
+    setText(text, sourceText().slice(0, -placeLabel(place).length));
+  } else {
+    link.removeAttribute('href');
+    setText(link, '');
+    setText(text, sourceText());
+  }
+}
+
 function sourceText() {
   if (!state.outdoor) return t('noOutdoor');
   const { source, at, place } = state.outdoor;
   if (source === 'hand') return `${t('byHand')}, ${formatTime(at)}`;
-  return `Open-Meteo, ${formatTime(at)} · ${place.name ?? t('myLocation')}`;
+  return `Open-Meteo, ${formatTime(at)} · ${placeLabel(place)}`;
 }
 
 function renderTexts() {
@@ -102,10 +125,10 @@ function renderOutdoor() {
   const { place, outdoor } = state;
   const outdated = Boolean(outdoor && isOutdated(outdoor.at));
   $('load-last').hidden = !place || Boolean(outdoor);
-  if (place) setText($('load-last'), t('loadFor', { place: place.name ?? t('lastLocation') }));
+  if (place) setText($('load-last'), t('loadFor', { place: placeLabel(place) }));
   setText($('message').firstElementChild, state.message ? t(state.message) : '');
   $('retry').hidden = !state.retry;
-  setText($('outdoor-source'), sourceText());
+  renderSource();
   setText($('detail-source'), sourceText());
   $('outdated').hidden = !outdated;
   $('refresh').hidden = !outdated || !place;

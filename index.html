@@ -44,7 +44,7 @@
       <div id="message" role="status"><p></p><button type="button" id="retry" data-t="retry" hidden></button></div>
       <div class="pair" id="outdoor-fields"></div>
       <div class="source">
-        <p id="outdoor-source"></p>
+        <p id="outdoor-source"><span></span><a target="_blank" rel="noopener" hidden></a></p>
         <p id="outdated" class="warning" hidden><span data-t="outdated"></span></p>
         <button type="button" id="refresh" data-t="refresh" hidden></button>
       </div>
@@ -62,19 +62,10 @@
     </section>
 
     <section id="verdict" aria-live="polite" data-verdict="none">
-      <svg viewBox="0 0 48 48" aria-hidden="true">
-        <rect class="frame" x="8" y="8" width="32" height="32" rx="2"/>
-        <path class="sash sash-closed" d="M24 8v32M8 24h32"/>
-        <path class="sash sash-brief" d="M8 8l8 5v32l-8-5M22 24h12m-4-4 4 4-4 4"/>
-        <path class="sash sash-open" d="M8 8l-5 6v31l5-5M16 18h16m-4-4 4 4-4 4M16 30h16m-4-4 4 4-4 4"/>
-        <path class="sash sash-neutral" d="M17 20h14M17 28h14"/>
-      </svg>
-      <div>
-        <p id="verdict-text"></p>
-        <p id="verdict-temperature"></p>
-        <p id="verdict-old" hidden data-t="basedOnOld"></p>
-        <ul id="tips"></ul>
-      </div>
+      <p id="verdict-text"></p>
+      <p id="verdict-temperature"></p>
+      <p id="verdict-old" hidden data-t="basedOnOld"></p>
+      <ul id="tips"></ul>
     </section>
 
     <details>
@@ -87,7 +78,10 @@
       </dl>
     </details>
 
-    <footer><a href="https://open-meteo.com/" target="_blank" rel="noopener" data-t="credit"></a></footer>
+    <footer>
+      <p>© 2026 Tobias Schürer · <a href="https://github.com/bentoshu/kellerluft/blob/main/LICENSE" target="_blank" rel="noopener" data-t="licence"></a></p>
+      <p><a href="https://open-meteo.com/" target="_blank" rel="noopener" data-t="credit"></a></p>
+    </footer>
   </main>
 
   <template id="field">

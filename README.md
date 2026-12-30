@@ -8,7 +8,7 @@ You type the basement temperature and humidity. The app loads the outdoor values
 
 ## Privacy
 
-No account, analytics or own server. Coordinates (rounded to about 100 m) and place searches go to Open-Meteo only. The last basement reading, place and language are stored on the phone.
+No account, analytics or own server. Coordinates (rounded to about 100 m) and place searches go to Open-Meteo only. Tapping the shown location opens it in OpenStreetMap, which then receives the coordinates too. The last basement reading, place and language are stored on the phone.
 
 ## Files
 
@@ -26,4 +26,8 @@ npm run test:browser     # the screen, needs Playwright
 python3 -m http.server   # try it at http://localhost:8000
 ```
 
-Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). The free service is for non-commercial use.
+## Licence
+
+© 2026 Tobias Schürer. The app and its code are under the [MIT licence](LICENSE).
+
+The weather data is not part of that licence: weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). The free service is for non-commercial use.

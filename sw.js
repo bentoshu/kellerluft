@@ -1,7 +1,7 @@
 // Keeps the app's own files for offline use. Weather requests are never handled or stored here.
 
 // Fingerprint of the files below. `npm test` fails with the new value when a file changed.
-const VERSION = 'd267ce9b6d';
+const VERSION = 'b3f58f20ec';
 const PREFIX = 'kellerluft-';
 const CACHE = PREFIX + VERSION;
 const FILES = [
