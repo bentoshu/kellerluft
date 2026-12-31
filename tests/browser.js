@@ -26,7 +26,17 @@ const address = `http://localhost:${server.address().port}/kellerluft/`;
 
 const browser = await chromium.launch();
 const NOW = new Date('2026-12-30T18:50:00Z');
+// 24 hours from 19:00. Mildest and dampest at first, driest tomorrow from 13:00 to 16:00.
+const hourly = (() => {
+  const temps = [12, 12, 12, 11, 11, 11, 11, 11, 10, 10, 10, 10, 10, 10, 9, 8, 6, 5, 1, 0, 1, 6, 8, 9];
+  return {
+    time: temps.map((_, i) => new Date(Date.UTC(2026, 11, 30, 19 + i)).toISOString().slice(0, 16)),
+    temperature_2m: temps,
+    relative_humidity_2m: temps.map(() => 90),
+  };
+})();
 const answer = (t, rh) => ({
+  hourly,
   utc_offset_seconds: 3600,
   current: { time: '2026-12-30T19:45', interval: 900, temperature_2m: t, relative_humidity_2m: rh },
 });
@@ -83,7 +93,7 @@ const checks = {
       await page.getAttribute('#outdoor-source a', 'href'),
       'https://www.openstreetmap.org/?mlat=47.05&mlon=8.309#map=15/47.05/8.309',
     );
-    await page.click('summary');
+    await page.click('details.panel summary');
     assert.equal(await text(page, '#detail-source'), 'Open-Meteo, 19:45 · 47.050, 8.309');
     assert.deepEqual(page.mapRequests, []);
     assert.match(await text(page, '#tips'), /5 to 10 minutes/);
@@ -246,6 +256,81 @@ const checks = {
   },
 };
 
+checks['room and focus have their own readings and rules'] = async (device) => {
+  // Stored by the version before there were rooms.
+  const { page, context } = await open(device, {}, (p) =>
+    p.addInitScript(() => {
+      if (!localStorage.length) localStorage.setItem('kellerluft-indoor', JSON.stringify({ t: 16, rh: 71, at: 1.79e12 }));
+    }),
+  );
+  assert.equal(await page.inputValue('#indoorT'), '16');
+  await page.click('[data-room=apartment]');
+  assert.equal(await page.inputValue('#indoorT'), '');
+  assert.equal(await text(page, 'h1'), 'Should I open the window?');
+  await type(page, { indoorT: '24', indoorRh: '50', outdoorT: '19', outdoorRh: '85' });
+  assert.equal(await verdict(page), 'closed');
+  await page.click('[data-focus=cooling]');
+  assert.equal(await verdict(page), 'open');
+  assert.equal(await text(page, '#verdict-second'), 'Caution: airing adds moisture.');
+  await page.click('[data-room=basement]');
+  assert.equal(await page.inputValue('#indoorT'), '16');
+  assert.equal(await page.getAttribute('[data-focus=drying]', 'aria-pressed'), 'true');
+  await type(page, { indoorT: '24', indoorRh: '50' });
+  await page.click('[data-focus=cooling]');
+  assert.equal(await verdict(page), 'closed');
+  assert.match(await text(page, '#verdict-second'), /cool the room but make it damper/);
+  await page.click('[data-focus=drying]');
+  await page.click('[data-room=apartment]');
+  await page.reload();
+  assert.equal(await page.inputValue('#indoorT'), '24');
+  assert.equal(await page.getAttribute('[data-room=apartment]', 'aria-pressed'), 'true');
+  assert.equal(await page.getAttribute('[data-focus=cooling]', 'aria-pressed'), 'true');
+  await context.close();
+};
+
+checks['best time from the forecast'] = async (device) => {
+  const { page, context } = await open(device, here);
+  assert.match(await text(page, '#best-status'), /Use your location/);
+  await page.click('#locate');
+  await page.waitForSelector('#forecast-source:visible');
+  assert.match(await text(page, '#best-status'), /Type the indoor/);
+  await type(page, { indoorT: '16', indoorRh: '71' });
+  assert.equal(await text(page, '#best-day'), 'Otherwise tomorrow, 13:00–16:00');
+  assert.ok(await page.isVisible('#best-short'));
+  assert.equal(await page.locator('#bars .bar').count(), 24);
+  assert.equal(await page.locator('#hours tr').count(), 24);
+  assert.match(await text(page, '#forecast-source'), /Forecast loaded 19:50 for 47\.050, 8\.309/);
+  const box = await page.locator('#bars').boundingBox();
+  await page.locator('#bars').tap({ position: { x: box.width - 4, y: 60 } });
+  assert.equal(await text(page, '#hour'), '18:00: 9.0 °C, 90%. Open the window.');
+  // The forecast survives typing over the current values, and ages with its loading time.
+  await page.fill('#outdoorT', '0');
+  assert.equal(await text(page, '#best-day'), 'Otherwise tomorrow, 13:00–16:00');
+  assert.ok(await page.isVisible('#best-now'));
+  await page.fill('#outdoorT', '30');
+  assert.equal(await text(page, '#best-day'), 'Best tomorrow, 13:00–16:00');
+  await page.clock.runFor(61 * 60_000);
+  assert.ok(await page.isVisible('#forecast-refresh'));
+  assert.equal(await page.locator('#bars .bar').count(), 23);
+  await type(page, { indoorT: '-20', indoorRh: '30' });
+  assert.equal(await text(page, '#best-status'), 'No good time in the next 24 hours.');
+  assert.deepEqual(page.problems, []);
+  await context.close();
+};
+
+checks['a missing forecast does not block the verdict'] = async (device) => {
+  const { page, context } = await open(device, here);
+  await context.route('https://api.open-meteo.com/**', (r) =>
+    r.fulfill({ json: { ...answer(-1.5, 88), hourly: undefined }, headers: { 'access-control-allow-origin': '*' } }),
+  );
+  await type(page, { indoorT: '16', indoorRh: '71' });
+  await page.click('#locate');
+  await page.waitForSelector('#verdict[data-verdict=open]');
+  assert.match(await text(page, '#best-status'), /not available right now/);
+  assert.ok(await page.isHidden('#chart'));
+  await context.close();
+};
+
 let failed = 0;
 await Promise.all(
   ['iPhone 15', 'Pixel 7'].map(async (device) => {
@@ -266,19 +351,21 @@ if (shots) {
     ['open-light-de', 'light', 'de-CH', { outdoorT: '2', outdoorRh: '90', indoorT: '8', indoorRh: '85' }],
     ['closed-dark-en', 'dark', 'en-GB', { outdoorT: '16', outdoorRh: '80', indoorT: '16', indoorRh: '71' }],
     ['brief-light-en', 'light', 'en-GB', { outdoorT: '16', outdoorRh: '66', indoorT: '16', indoorRh: '71' }],
+    ['forecast-dark-en', 'dark', 'en-GB', { indoorT: '10', indoorRh: '78' }],
     ['empty-light-de', 'light', 'de-CH', {}],
   ];
   for (const [name, colorScheme, locale, values] of scenes) {
     const { page, context } = await open('iPhone 15', { colorScheme, locale });
     await type(page, values);
-    if (name.startsWith('open')) {
+    if (/open|forecast/.test(name)) {
       await context.grantPermissions(['geolocation']);
       await context.setGeolocation(here.geolocation);
       await page.click('#locate');
       await page.waitForSelector('#outdoor-source a:visible');
     }
+    if (name.startsWith('forecast')) await page.click('[data-focus=cooling]');
     await page.evaluate(() => document.activeElement.blur());
-    if (name.startsWith('open')) await page.click('summary');
+    if (name.startsWith('open')) await page.click('details.panel summary');
     await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
     assert.deepEqual(page.problems, []);
     await context.close();

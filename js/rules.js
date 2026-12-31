@@ -5,11 +5,18 @@ export const OPEN_FROM = 1.0;
 export const BRIEF_FROM = 0.3;
 export const CLOSED_FROM = -0.3;
 
+// Cooling limits in °C (indoor minus outdoor temperature).
+export const COOL_OPEN_FROM = 3;
+export const COOL_BRIEF_FROM = 1;
+export const COOL_CLOSED_FROM = -1;
+
 // Temperature and tip limits. These are design choices for this app.
 export const TEMPERATURE_STEP = 1; // °C
 export const COLD_ROOM_BELOW = 10; // °C indoors
 export const SHORT_AIRING_BELOW = 5; // °C outdoors
+export const FROST_BELOW = 0; // °C outdoors
 export const LAUNDRY_TOO_DAMP_FROM = 75; // % indoors
+export const MILDEW_FROM = 70; // % indoors
 
 export const LIMITS = {
   temperature: { min: -30, max: 50 },
@@ -22,6 +29,12 @@ export function absoluteHumidity(t, rh) {
   return (216.7 * vapourPressure) / (273.15 + t);
 }
 
+/** Without the rounding, 8.2 − 5.2 would be just below 3. */
+const temperatureDifference = (indoorT, outdoorT) => Math.round((indoorT - outdoorT) * 1e6) / 1e6;
+
+export const isGood = (verdict) => verdict === 'open' || verdict === 'brief';
+
+/** Drying: decided by the difference in absolute humidity. */
 export function verdictFor(difference) {
   if (difference >= OPEN_FROM) return 'open';
   if (difference >= BRIEF_FROM) return 'brief';
@@ -29,38 +42,83 @@ export function verdictFor(difference) {
   return 'closed';
 }
 
+/** Cooling: decided by how much colder it is outside. */
+export function coolingVerdictFor(colder) {
+  if (colder >= COOL_OPEN_FROM) return 'open';
+  if (colder >= COOL_BRIEF_FROM) return 'brief';
+  if (colder > COOL_CLOSED_FROM) return 'neutral';
+  return 'closed';
+}
+
 export function temperatureEffect(indoorT, outdoorT, verdict) {
-  if (indoorT - outdoorT >= TEMPERATURE_STEP) {
-    return verdict === 'closed' ? 'coolsButDamper' : 'cools';
-  }
-  if (outdoorT - indoorT >= TEMPERATURE_STEP) return 'warms';
+  const colder = temperatureDifference(indoorT, outdoorT);
+  if (colder >= TEMPERATURE_STEP) return verdict === 'closed' ? 'coolsButDamper' : 'cools';
+  if (colder <= -TEMPERATURE_STEP) return 'warms';
   return 'same';
 }
 
-export function tipsFor({ indoorT, indoorRh, outdoorT, laundry, verdict }) {
-  const tips = [];
-  if ((verdict === 'open' || verdict === 'brief') && outdoorT < SHORT_AIRING_BELOW) {
-    tips.push('shortAiring');
+function judgeDrying({ indoorT, outdoorT, difference }) {
+  const verdict = verdictFor(difference);
+  return {
+    verdict,
+    effect: difference,
+    headline: `verdict_${verdict}`,
+    second: `temp_${temperatureEffect(indoorT, outdoorT, verdict)}`,
+  };
+}
+
+function judgeCooling({ indoorT, outdoorT, difference, room }) {
+  const effect = temperatureDifference(indoorT, outdoorT);
+  const verdict = coolingVerdictFor(effect);
+  const addsMoisture = difference <= CLOSED_FROM;
+
+  // In the basement, protection from mildew wins over cooling.
+  if (addsMoisture && room === 'basement' && verdict !== 'closed') {
+    return {
+      verdict: 'closed',
+      effect,
+      headline: 'verdict_closed',
+      second: `temp_${temperatureEffect(indoorT, outdoorT, 'closed')}`,
+    };
   }
-  if (indoorT < COLD_ROOM_BELOW) tips.push('coldRoom');
+  let second = 'moisture_same';
+  if (difference >= BRIEF_FROM) second = 'moisture_less';
+  else if (addsMoisture) second = isGood(verdict) ? 'moisture_warning' : 'moisture_more';
+  return { verdict, effect, headline: `cooling_${verdict}`, second };
+}
+
+export function tipsFor({ indoorT, indoorRh, outdoorT, laundry, verdict, room = 'basement', focus = 'drying' }) {
+  const tips = [];
+  const drying = focus === 'drying';
+  if (drying && isGood(verdict) && outdoorT < SHORT_AIRING_BELOW) tips.push('shortAiring');
+  if (room === 'basement' && isGood(verdict) && outdoorT < FROST_BELOW) tips.push('frost');
+  if (indoorRh >= MILDEW_FROM) tips.push('mildew');
+  if (drying && indoorT < COLD_ROOM_BELOW) tips.push('coldRoom');
   if (laundry && indoorRh >= LAUNDRY_TOO_DAMP_FROM) tips.push('laundryTooDamp');
   if (laundry && verdict === 'closed') tips.push('laundryClosed');
   return tips;
 }
 
-/** Everything the screen needs, from four valid numbers and the laundry switch. */
-export function assess({ indoorT, indoorRh, outdoorT, outdoorRh, laundry = false }) {
+/**
+ * Judges one moment. `room` is 'basement' or 'apartment', `focus` is 'drying' or 'cooling'.
+ * `effect` is what the focus is about: g/m³ less water (drying) or °C colder (cooling) outside.
+ * `headline` and `second` are text keys.
+ */
+export function assess({
+  indoorT, indoorRh, outdoorT, outdoorRh, laundry = false, room = 'basement', focus = 'drying',
+}) {
   const indoorAh = absoluteHumidity(indoorT, indoorRh);
   const outdoorAh = absoluteHumidity(outdoorT, outdoorRh);
   const difference = indoorAh - outdoorAh;
-  const verdict = verdictFor(difference);
+  const judge = focus === 'cooling' ? judgeCooling : judgeDrying;
+  const judged = judge({ indoorT, outdoorT, difference, room });
   return {
     indoorAh,
     outdoorAh,
     difference,
-    verdict,
-    temperature: temperatureEffect(indoorT, outdoorT, verdict),
-    tips: tipsFor({ indoorT, indoorRh, outdoorT, laundry, verdict }),
+    colder: temperatureDifference(indoorT, outdoorT),
+    ...judged,
+    tips: tipsFor({ indoorT, indoorRh, outdoorT, laundry, verdict: judged.verdict, room, focus }),
   };
 }
 

@@ -1,7 +1,9 @@
 // The screen: reads the fields, asks for weather, shows the verdict.
 import { assess, readNumber } from './rules.js';
+import { advise, judgeHours } from './forecast.js';
+import { drawChart } from './chart.js';
 import { fetchWeather, isOutdated, locate, searchPlaces } from './weather.js';
-import { LOCALES, pickLanguage, translate } from './i18n.js';
+import { LOCALES, TEXTS, pickLanguage, translate } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,13 +33,21 @@ const FIELDS = {
 };
 const inputs = {};
 
+const ROOMS = ['basement', 'apartment'];
+const FOCUSES = ['drying', 'cooling'];
+const oneOf = (options, value) => (options.includes(value) ? value : options[0]);
+
 const savedPlace = store.read('place');
 const state = {
   language: pickLanguage(store.read('language'), navigator.language),
   // { kind: 'location' | 'search', name?, lat, lon }
   place: Number.isFinite(savedPlace?.lat) && Number.isFinite(savedPlace?.lon) ? savedPlace : null,
   outdoor: null, // { source: 'weather' | 'hand', at, place? }
+  forecast: null, // { hours, at, place }
+  room: oneOf(ROOMS, store.read('room')),
+  focus: 'drying', // remembered per room
   indoor: null, // { at, restored }
+  selectedHour: null, // tapped bar, as timestamp
   message: null, // text key
   retry: null, // function
   places: [],
@@ -46,7 +56,11 @@ const state = {
 // Raised by every new request and every typed outdoor value, so late answers can be dropped.
 let outdoorVersion = 0;
 
-const t = (key, values) => translate(state.language, key, values);
+/** Some texts have their own version for the apartment, named `<key>_apartment`. */
+const t = (key, values) => {
+  const own = `${key}_${state.room}`;
+  return translate(state.language, own in TEXTS[state.language] ? own : key, values);
+};
 
 function formatTime(at) {
   const date = new Date(at);
@@ -58,9 +72,23 @@ function formatTime(at) {
   }).format(date);
 }
 
+const formatNumber = (value, digits) =>
+  value.toFixed(digits).replace(/^-(0\.?0*)$/, '$1').replace('-', '−');
+
+/** "today, 13:00–16:00". A date only appears for a place or day further away. */
+function formatPeriod({ start, end }) {
+  const date = new Date(start);
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const day = date.toDateString() === tomorrow.toDateString() ? 'tomorrow' : 'today';
+  return `${t(day)}, ${formatHour(start)}–${formatHour(end)}`;
+}
+
+const formatHour = (at) =>
+  new Intl.DateTimeFormat(LOCALES[state.language], { hour: '2-digit', minute: '2-digit' }).format(at);
+
 function formatWater(value) {
-  const rounded = value.toFixed(2).replace(/^-(0\.00)$/, '$1');
-  return `${rounded.replace('-', '−')} g/m³`;
+  return `${formatNumber(value, 2)} g/m³`;
 }
 
 /** Only touches the page when the text changes, so screen readers stay quiet otherwise. */
@@ -119,6 +147,11 @@ function renderTexts() {
   for (const button of document.querySelectorAll('[data-language]')) {
     button.setAttribute('aria-pressed', String(button.dataset.language === state.language));
   }
+  for (const choice of ['room', 'focus']) {
+    for (const button of document.querySelectorAll(`[data-${choice}]`)) {
+      button.setAttribute('aria-pressed', String(button.dataset[choice] === state[choice]));
+    }
+  }
 }
 
 function renderOutdoor() {
@@ -163,21 +196,103 @@ function renderVerdict({ values, missing }, outdated) {
   if (missing.length > 0) {
     box.dataset.verdict = 'none';
     setText($('verdict-text'), t('stillNeeded'));
-    setText($('verdict-temperature'), '');
+    setText($('verdict-second'), '');
     $('verdict-old').hidden = true;
     setList($('tips'), missing.map((name) => t(name)));
-    for (const id of ['ah-indoor', 'ah-outdoor', 'ah-difference']) setText($(id), '–');
-    return;
+    for (const id of ['ah-indoor', 'ah-outdoor', 'ah-difference', 'colder']) setText($(id), '–');
+    return null;
   }
-  const result = assess({ ...values, laundry: $('laundry').checked });
+  const { room, focus } = state;
+  const result = assess({ ...values, laundry: $('laundry').checked, room, focus });
   box.dataset.verdict = result.verdict;
-  setText($('verdict-text'), t(`verdict_${result.verdict}`));
-  setText($('verdict-temperature'), t(`temp_${result.temperature}`));
+  setText($('verdict-text'), t(result.headline));
+  setText($('verdict-second'), t(result.second));
   $('verdict-old').hidden = !outdated;
   setList($('tips'), result.tips.map((tip) => t(`tip_${tip}`)));
   setText($('ah-indoor'), formatWater(result.indoorAh));
   setText($('ah-outdoor'), formatWater(result.outdoorAh));
   setText($('ah-difference'), formatWater(result.difference));
+  setText($('colder'), `${formatNumber(result.colder, 1)} °C`);
+  return result;
+}
+
+function show(id, text) {
+  $(id).hidden = !text;
+  setText($(id), text || '');
+}
+
+function renderHours(judged) {
+  const rows = judged.map((hour) => [
+    formatHour(hour.at),
+    formatNumber(hour.t, 1),
+    formatNumber(hour.rh, 0),
+    t(`short_${hour.verdict}`),
+  ]);
+  const signature = JSON.stringify(rows);
+  if ($('hours').dataset.signature === signature) return;
+  $('hours').dataset.signature = signature;
+  $('hours').replaceChildren(
+    ...rows.map((cells) => {
+      const row = document.createElement('tr');
+      row.append(
+        ...cells.map((text) => Object.assign(document.createElement('td'), { textContent: text })),
+      );
+      return row;
+    }),
+  );
+}
+
+/** What to say instead of a best time, or null when one can be worked out. */
+function forecastStatus(indoorReady, judged) {
+  if (!state.forecast) return 'forecastNeedsPlace';
+  if (judged.length === 0) return 'forecastMissing';
+  return indoorReady ? null : 'forecastNeedsIndoor';
+}
+
+function renderForecast(values, current) {
+  const { forecast, room, focus } = state;
+  const { indoorT, indoorRh } = values;
+  const indoorReady = indoorT !== undefined && indoorRh !== undefined;
+  // Without indoor values nothing below is shown, so stand-ins are safe here.
+  const indoor = { indoorT: indoorT ?? 0, indoorRh: indoorRh ?? 50, room, focus };
+  const judged = forecast ? judgeHours(forecast.hours, indoor) : [];
+  const status = forecastStatus(indoorReady, judged);
+
+  const advice = status ? {} : advise(judged, current);
+  const { day, night, nowIsGood } = advice;
+  $('best-now').hidden = !nowIsGood;
+  // A few minutes are enough when it is cold and the point is to dry, not to cool.
+  const short = day && focus === 'drying' && day.peak.tips.includes('shortAiring');
+  show('best-day', day && t(nowIsGood ? 'otherwise' : 'bestDay', { period: formatPeriod(day) }));
+  $('best-short').hidden = !short;
+  show('best-night', night && t(day ? 'nightBetter' : 'nightOnly', { period: formatPeriod(night) }));
+  show('best-status', status ? t(status) : !day && !night && !nowIsGood && t('noGoodTime'));
+
+  $('chart').hidden = $('all-hours').hidden = $('forecast-note').hidden = Boolean(status);
+  if (!status) {
+    setText($('chart-title'), t(`chart_${focus}`));
+    const selected = judged.find((hour) => hour.at === state.selectedHour);
+    drawChart($('bars'), { judged, periods: [day, night].filter(Boolean), selected, formatHour });
+    setText(
+      $('hour'),
+      selected
+        ? `${formatHour(selected.at)}: ${formatNumber(selected.t, 1)} °C, ${formatNumber(selected.rh, 0)}%. ${t(selected.headline)}.`
+        : t('tapHour'),
+    );
+    renderHours(judged);
+  }
+
+  const source = $('forecast-source');
+  source.hidden = !forecast;
+  if (forecast) {
+    const outdated = isOutdated(forecast.at);
+    const { at, place } = forecast;
+    setText(
+      source.firstElementChild,
+      t('forecastSource', { time: formatTime(at), place: placeLabel(place) }),
+    );
+    $('forecast-outdated').hidden = $('forecast-refresh').hidden = !outdated;
+  }
 }
 
 function render() {
@@ -187,7 +302,8 @@ function render() {
     $('indoor-source'),
     indoor ? t(indoor.restored ? 'restored' : 'readFrom', { time: formatTime(indoor.at) }) : '',
   );
-  renderVerdict(renderFields(), outdated);
+  const fields = renderFields();
+  renderForecast(fields.values, renderVerdict(fields, outdated));
 }
 
 function renderPlaces() {
@@ -228,6 +344,8 @@ async function loadWeather(place) {
     inputs.outdoorT.value = String(weather.t);
     inputs.outdoorRh.value = String(weather.rh);
     state.outdoor = { source: 'weather', at: weather.at, place };
+    state.forecast = { hours: weather.hours, at: Date.now(), place };
+    state.selectedHour = null;
     say(null);
   } catch {
     if (version === outdoorVersion) say('weatherFailed', () => loadWeather(place));
@@ -298,11 +416,50 @@ function onIndoorInput() {
   const indoorT = readNumber(inputs.indoorT.value, 'temperature');
   const indoorRh = readNumber(inputs.indoorRh.value, 'humidity');
   if ('value' in indoorT && 'value' in indoorRh) {
-    store.write('indoor', { t: indoorT.value, rh: indoorRh.value, at });
+    store.write(`indoor-${state.room}`, { t: indoorT.value, rh: indoorRh.value, at });
   } else if (inputs.indoorT.value.trim() === '' && inputs.indoorRh.value.trim() === '') {
     state.indoor = null;
   }
   render();
+}
+
+// ---------- Room and focus ----------
+
+// Values typed in this session, so that switching rooms back and forth loses nothing.
+const visited = {};
+
+function openRoom(room) {
+  state.room = room;
+  state.focus = oneOf(FOCUSES, store.read(`focus-${room}`));
+  // Before there were rooms, the basement reading was stored as plain "indoor".
+  const saved = store.read(`indoor-${room}`) ?? (room === 'basement' ? store.read('indoor') : null);
+  const valid = [saved?.t, saved?.rh, saved?.at].every(Number.isFinite);
+  const { indoorT, indoorRh, laundry, indoor } = visited[room] ?? {
+    indoorT: valid ? String(saved.t) : '',
+    indoorRh: valid ? String(saved.rh) : '',
+    laundry: false,
+    indoor: valid ? { at: saved.at, restored: true } : null,
+  };
+  inputs.indoorT.value = indoorT;
+  inputs.indoorRh.value = indoorRh;
+  $('laundry').checked = laundry;
+  state.indoor = indoor;
+}
+
+function switchRoom(room) {
+  visited[state.room] = {
+    indoorT: inputs.indoorT.value,
+    indoorRh: inputs.indoorRh.value,
+    laundry: $('laundry').checked,
+    indoor: state.indoor,
+  };
+  openRoom(room);
+  store.write('room', room);
+}
+
+function switchFocus(focus) {
+  state.focus = focus;
+  store.write(`focus-${state.room}`, focus);
 }
 
 function buildField(name, { group, kind, unit }) {
@@ -339,25 +496,44 @@ function buildField(name, { group, kind, unit }) {
 
 for (const [name, field] of Object.entries(FIELDS)) buildField(name, field);
 
-const savedIndoor = store.read('indoor');
-if ([savedIndoor?.t, savedIndoor?.rh, savedIndoor?.at].every(Number.isFinite)) {
-  inputs.indoorT.value = String(savedIndoor.t);
-  inputs.indoorRh.value = String(savedIndoor.rh);
-  state.indoor = { at: savedIndoor.at, restored: true };
-}
+openRoom(state.room);
 
 $('locate').addEventListener('click', useLocation);
 $('load-last').addEventListener('click', () => loadWeather(state.place));
 $('refresh').addEventListener('click', refresh);
+$('forecast-refresh').addEventListener('click', refresh);
 $('retry').addEventListener('click', () => state.retry());
 $('open-search').addEventListener('click', () => showSearch($('search').hidden));
 $('search').addEventListener('submit', search);
 $('laundry').addEventListener('change', render);
-for (const button of document.querySelectorAll('[data-language]')) {
-  button.addEventListener('click', () => {
-    state.language = button.dataset.language;
-    store.write('language', state.language);
-    renderTexts();
+
+function onChoice(name, choose) {
+  for (const button of document.querySelectorAll(`[data-${name}]`)) {
+    button.addEventListener('click', () => {
+      choose(button.dataset[name]);
+      renderTexts();
+      render();
+    });
+  }
+}
+onChoice('room', switchRoom);
+onChoice('focus', switchFocus);
+onChoice('language', (language) => {
+  state.language = language;
+  store.write('language', language);
+});
+
+// The whole height of the chart reacts, because a single bar is too thin for a finger.
+for (const type of ['pointerdown', 'pointermove']) {
+  $('bars').addEventListener(type, (event) => {
+    if (type === 'pointermove' && event.pointerType !== 'mouse' && event.buttons === 0) return;
+    const box = $('bars').getBoundingClientRect();
+    const bars = [...$('bars').querySelectorAll('[data-at]')];
+    const x = ((event.clientX - box.left) / box.width) * 336;
+    const distance = (bar) => Math.abs(Number(bar.dataset.x) - x);
+    const nearest = bars.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+    if (state.selectedHour === Number(nearest.dataset.at)) return;
+    state.selectedHour = Number(nearest.dataset.at);
     render();
   });
 }

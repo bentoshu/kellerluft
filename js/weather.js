@@ -38,17 +38,28 @@ async function getJson(url) {
 }
 
 export function forecastUrl({ lat, lon }) {
-  return `${FORECAST_URL}?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m&timezone=auto`;
+  return `${FORECAST_URL}?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m&hourly=temperature_2m,relative_humidity_2m&forecast_hours=24&timezone=auto`;
 }
 
-/** Turns an Open-Meteo answer into { t, rh, at }, with `at` in milliseconds since 1970. */
+/** Hourly values as [{ t, rh, at }]. Empty when missing: the current values still count. */
+function parseHours(data) {
+  const { time, temperature_2m: ts, relative_humidity_2m: rhs } = data.hourly ?? {};
+  if (![time, ts, rhs].every(Array.isArray)) return [];
+  return time
+    .map((local, i) => ({ t: ts[i], rh: rhs[i], at: toTimestamp(local, data) }))
+    .filter((hour) => Object.values(hour).every(Number.isFinite));
+}
+
+/** Open-Meteo gives local time at the place without an offset; the offset comes separately. */
+const toTimestamp = (local, data) => Date.parse(`${local}Z`) - data.utc_offset_seconds * 1000;
+
+/** Turns an Open-Meteo answer into { t, rh, at, hours }, with `at` in milliseconds since 1970. */
 export function parseForecast(data) {
   const t = data?.current?.temperature_2m;
   const rh = data?.current?.relative_humidity_2m;
-  // `time` is local time at the place, without an offset; the offset comes separately.
-  const at = Date.parse(`${data?.current?.time}Z`) - data?.utc_offset_seconds * 1000;
+  const at = toTimestamp(data?.current?.time, data ?? {});
   if (![t, rh, at].every(Number.isFinite)) throw new Error('Unexpected weather answer');
-  return { t, rh, at };
+  return { t, rh, at, hours: parseHours(data) };
 }
 
 export const fetchWeather = async (place) => parseForecast(await getJson(forecastUrl(place)));

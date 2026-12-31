@@ -26,6 +26,17 @@
       </div>
     </header>
 
+    <div class="choices">
+      <div class="choice" role="group" data-t-label="room">
+        <button type="button" data-room="basement" data-t="room_basement"></button>
+        <button type="button" data-room="apartment" data-t="room_apartment"></button>
+      </div>
+      <div class="choice" role="group" data-t-label="focus">
+        <button type="button" data-focus="drying" data-t="focus_drying"></button>
+        <button type="button" data-focus="cooling" data-t="focus_cooling"></button>
+      </div>
+    </div>
+
     <section aria-labelledby="outdoor-title">
       <h2 id="outdoor-title" data-t="outdoor"></h2>
       <div class="actions">
@@ -63,17 +74,53 @@
 
     <section id="verdict" aria-live="polite" data-verdict="none">
       <p id="verdict-text"></p>
-      <p id="verdict-temperature"></p>
+      <p id="verdict-second"></p>
       <p id="verdict-old" hidden data-t="basedOnOld"></p>
       <ul id="tips"></ul>
     </section>
 
-    <details>
+    <section id="forecast" aria-labelledby="forecast-title">
+      <h2 id="forecast-title" data-t="bestTime"></h2>
+      <div id="advice" aria-live="polite">
+        <p id="best-now" hidden data-t="nowIsGood"></p>
+        <p id="best-day" hidden></p>
+        <p id="best-short" hidden data-t="shortIsEnough"></p>
+        <p id="best-night" hidden></p>
+        <p id="best-status" hidden></p>
+      </div>
+      <figure id="chart" hidden>
+        <figcaption id="chart-title"></figcaption>
+        <svg id="bars" viewBox="0 0 336 132" role="img" data-t-label="chartLabel"></svg>
+        <ul class="legend">
+          <li><i class="open"></i><span data-t="short_open"></span></li>
+          <li><i class="brief"></i><span data-t="short_brief"></span></li>
+          <li><i class="neutral"></i><span data-t="short_neutral"></span></li>
+          <li><i class="closed"></i><span data-t="short_closed"></span></li>
+        </ul>
+        <p id="hour" class="note"></p>
+      </figure>
+      <details id="all-hours" hidden>
+        <summary data-t="allHours"></summary>
+        <table>
+          <thead><tr><th scope="col" data-t="time"></th><th scope="col">°C</th><th scope="col">%</th><th scope="col" data-t="verdict"></th></tr></thead>
+          <tbody id="hours"></tbody>
+        </table>
+      </details>
+      <div id="forecast-source" class="source" hidden>
+        <p></p>
+        <p id="forecast-outdated" class="warning" hidden data-t="outdated"></p>
+        <button type="button" id="forecast-refresh" data-t="refresh" hidden></button>
+      </div>
+      <p id="forecast-note" class="note" data-t="forecastNote" hidden></p>
+    </section>
+
+    <details class="panel">
       <summary data-t="details"></summary>
       <dl>
         <div><dt data-t="waterIndoor"></dt><dd id="ah-indoor"></dd></div>
         <div><dt data-t="waterOutdoor"></dt><dd id="ah-outdoor"></dd></div>
         <div><dt data-t="difference"></dt><dd id="ah-difference"></dd></div>
+        <div><dt data-t="colder"></dt><dd id="colder"></dd></div>
         <div><dt data-t="source"></dt><dd id="detail-source"></dd></div>
       </dl>
     </details>

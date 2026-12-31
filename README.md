@@ -1,18 +1,20 @@
 # Kellerluft
 
-A phone web app that answers one question: should I open the basement window right now?
+A phone web app that answers one question: should I open the window now, and if not, when?
 
-You type the basement temperature and humidity. The app loads the outdoor values for your location from [Open-Meteo](https://open-meteo.com/) and compares how much water the air holds on each side (g/m³). It works in English and German, and offline with typed values.
+You choose the room (basement or apartment) and the focus (drying or cooling), then type the indoor temperature and humidity. The app loads the outdoor values for your location from [Open-Meteo](https://open-meteo.com/) and compares how much water the air holds on each side (g/m³) and how warm it is. It also finds the best airing time in the next 24 hours. In the basement, protection from mildew always wins over cooling. It works in English and German, and offline with typed values.
 
 **App:** https://bentoshu.github.io/kellerluft/
 
 ## Privacy
 
-No account, analytics or own server. Coordinates (rounded to about 100 m) and place searches go to Open-Meteo only. Tapping the shown location opens it in OpenStreetMap, which then receives the coordinates too. The last basement reading, place and language are stored on the phone.
+No account, analytics or own server. Coordinates (rounded to about 100 m) and place searches go to Open-Meteo only. Tapping the shown location opens it in OpenStreetMap, which then receives the coordinates too. The last reading per room, the chosen room and focus, place and language are stored on the phone.
 
 ## Files
 
 - `js/rules.js`: calculation, limits and tips
+- `js/forecast.js`: best airing time
+- `js/chart.js`: the 24-hour chart
 - `js/weather.js`: location, weather and place search
 - `js/i18n.js`: all texts
 - `js/app.js`: the screen
