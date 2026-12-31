@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#eceff0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14191c" media="(prefers-color-scheme: dark)">
+  <title>Kellerluft Info</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/info.js"></script>
+</head>
+<body>
+  <main class="info">
+    <header>
+      <h1 id="title"></h1>
+      <div class="languages" role="group" id="languages">
+        <button type="button" data-language="de" lang="de" aria-label="Deutsch">DE</button>
+        <button type="button" data-language="en" lang="en" aria-label="English">EN</button>
+      </div>
+    </header>
+    <p><a class="back" href="./"></a></p>
+    <div id="content"></div>
+    <p><a class="back" href="./"></a></p>
+  </main>
+</body>
+</html>

@@ -27,11 +27,11 @@
     </header>
 
     <div class="choices">
-      <div class="choice" role="group" data-t-label="room">
+      <div class="choice" role="group" data-t-label="chooseRoom">
         <button type="button" data-room="basement" data-t="room_basement"></button>
         <button type="button" data-room="apartment" data-t="room_apartment"></button>
       </div>
-      <div class="choice" role="group" data-t-label="focus">
+      <div class="choice" role="group" data-t-label="chooseFocus">
         <button type="button" data-focus="drying" data-t="focus_drying"></button>
         <button type="button" data-focus="cooling" data-t="focus_cooling"></button>
       </div>
@@ -119,6 +119,7 @@
       <dl>
         <div><dt data-t="waterIndoor"></dt><dd id="ah-indoor"></dd></div>
         <div><dt data-t="waterOutdoor"></dt><dd id="ah-outdoor"></dd></div>
+        <div><dt data-t="rhInside"></dt><dd id="rh-inside"></dd></div>
         <div><dt data-t="difference"></dt><dd id="ah-difference"></dd></div>
         <div><dt data-t="colder"></dt><dd id="colder"></dd></div>
         <div><dt data-t="source"></dt><dd id="detail-source"></dd></div>
@@ -126,6 +127,7 @@
     </details>
 
     <footer>
+      <p><a href="info.html" data-t="infoLink"></a></p>
       <p>© 2026 Tobias Schürer · <a href="https://github.com/bentoshu/kellerluft/blob/main/LICENSE" target="_blank" rel="noopener" data-t="licence"></a></p>
       <p><a href="https://open-meteo.com/" target="_blank" rel="noopener" data-t="credit"></a></p>
     </footer>

@@ -1,17 +1,21 @@
 // Keeps the app's own files for offline use. Weather requests are never handled or stored here.
 
 // Fingerprint of the files below. `npm test` fails with the new value when a file changed.
-const VERSION = 'f0ad621f9b';
+const VERSION = '651715e187';
 const PREFIX = 'kellerluft-';
 const CACHE = PREFIX + VERSION;
 const FILES = [
   './',
+  'info.html',
   'style.css',
   'js/app.js',
   'js/chart.js',
   'js/forecast.js',
   'js/i18n.js',
+  'js/info.js',
+  'js/info-texts.js',
   'js/rules.js',
+  'js/store.js',
   'js/weather.js',
   'manifest.webmanifest',
   'icons/icon.svg',

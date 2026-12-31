@@ -234,3 +234,17 @@ th { color: var(--quiet); font-weight: 400; font-size: 0.875rem; }
 th, td { padding: 0.3rem 0.5rem 0.3rem 0; text-align: right; border-bottom: 1px solid var(--none); }
 th:first-child, td:first-child, th:last-child, td:last-child { text-align: left; }
 th:last-child, td:last-child { padding-left: 1rem; }
+
+/* Info page */
+.info #content { display: grid; gap: 0.75rem; }
+.info a { color: var(--accent); }
+.back, .sources a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+.formula { padding: 0.6rem; border-radius: 0.5rem; background: var(--page); font-size: 0.875rem; overflow-wrap: anywhere; }
+.limits { padding: 0; }
+.limits div { display: block; padding: 0.6rem 0; border-top: 1px solid var(--none); }
+.limits dt { color: var(--ink); font-weight: 600; }
+.limits dd { text-align: left; }
+.limits small { display: block; color: var(--quiet); font-size: 0.875rem; }
+.points { display: grid; gap: 0.4rem; padding-left: 1.1rem; list-style: disc; }
+.sources { margin: 0; padding-left: 1.6rem; }
+.sources li { overflow-wrap: anywhere; }

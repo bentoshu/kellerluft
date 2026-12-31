@@ -252,6 +252,8 @@ const checks = {
     await page.waitForSelector('#retry:visible');
     await type(page, { outdoorT: '18', outdoorRh: '54', indoorT: '16', indoorRh: '71' });
     assert.equal(await verdict(page), 'open');
+    await page.click('footer a[href="info.html"]');
+    await page.waitForSelector('.limits');
     await context.close();
   },
 };
@@ -271,7 +273,7 @@ checks['room and focus have their own readings and rules'] = async (device) => {
   assert.equal(await verdict(page), 'closed');
   await page.click('[data-focus=cooling]');
   assert.equal(await verdict(page), 'open');
-  assert.equal(await text(page, '#verdict-second'), 'Caution: airing adds moisture.');
+  assert.equal(await text(page, '#verdict-second'), 'Airing adds some moisture, but the outdoor air is not muggy.');
   await page.click('[data-room=basement]');
   assert.equal(await page.inputValue('#indoorT'), '16');
   assert.equal(await page.getAttribute('[data-focus=drying]', 'aria-pressed'), 'true');
@@ -331,6 +333,27 @@ checks['a missing forecast does not block the verdict'] = async (device) => {
   await context.close();
 };
 
+checks['info page, both languages'] = async (device) => {
+  const { page, context } = await open(device);
+  await page.click('footer a[href="info.html"]');
+  await page.waitForSelector('.limits');
+  assert.equal(await text(page, 'h1'), 'How the app decides');
+  await page.click('[data-language=de]');
+  const content = await text(page, '#content');
+  assert.match(content, /5 °C und 95% hat nach dem Erwärmen nur noch 49%/);
+  assert.match(content, /12 °C und 95% hat nach dem Erwärmen aber noch 78%/);
+  assert.doesNotMatch(content, /[{}]|undefined|NaN/);
+  assert.equal(await page.locator('.sources a').count(), 10);
+  const small = await page.$$eval('a, button', (els) => els.filter((e) => e.getBoundingClientRect().height < 44).length);
+  assert.equal(small, 0);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+  await page.locator('.back').first().click();
+  await page.waitForSelector('#outdoorT');
+  assert.equal(await text(page, 'h1'), 'Soll ich das Kellerfenster öffnen?');
+  assert.deepEqual(page.problems, []);
+  await context.close();
+};
+
 let failed = 0;
 await Promise.all(
   ['iPhone 15', 'Pixel 7'].map(async (device) => {
@@ -368,6 +391,16 @@ if (shots) {
     if (name.startsWith('open')) await page.click('details.panel summary');
     await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
     assert.deepEqual(page.problems, []);
+    await context.close();
+  }
+}
+
+if (shots) {
+  for (const [name, colorScheme, locale] of [['info-light-de', 'light', 'de-CH'], ['info-dark-en', 'dark', 'en-GB']]) {
+    const { page, context } = await open('iPhone 15', { colorScheme, locale });
+    await page.goto(`${address}info.html`);
+    await page.waitForSelector('.limits');
+    await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
     await context.close();
   }
 }

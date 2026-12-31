@@ -14,10 +14,12 @@ No account, analytics or own server. Coordinates (rounded to about 100 m) and pl
 
 - `js/rules.js`: calculation, limits and tips
 - `js/forecast.js`: best airing time
+- `info.html`, `js/info.js`, `js/info-texts.js`: how the app decides, limits and sources
 - `js/chart.js`: the 24-hour chart
 - `js/weather.js`: location, weather and place search
 - `js/i18n.js`: all texts
 - `js/app.js`: the screen
+- `js/store.js`: values remembered on the phone
 - `sw.js`: offline use. After changing a file, run `npm test`; it prints the new `VERSION` to enter there.
 
 ## Test

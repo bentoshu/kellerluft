@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assess, verdictFor, coolingVerdictFor, temperatureEffect, tipsFor, readNumber } from '../js/rules.js';
+import { absoluteHumidity, assess, broughtInside, waterPerKg, verdictFor, coolingVerdictFor, temperatureEffect, tipsFor, readNumber } from '../js/rules.js';
 
 // The six cases from the brief:
-// indoor °C, %, outdoor °C, %, indoor g/m³, outdoor g/m³, difference, verdict, temperature line
+// indoor °C, %, outdoor °C, %, indoor g/m³, outdoor g/m³, difference, verdict, temperature line.
+// The brief's difference ignores that air expands when warmed, so the app's own may deviate a little.
 const CASES = [
   [16, 71, 18, 54, 9.65, 8.28, 1.38, 'open', 'warms'],
   [16, 71, 16, 66, 9.65, 8.97, 0.68, 'brief', 'same'],
@@ -17,8 +18,8 @@ for (const [indoorT, indoorRh, outdoorT, outdoorRh, inAh, outAh, diff, verdict, 
   test(`brief: ${indoorT} °C ${indoorRh}% / ${outdoorT} °C ${outdoorRh}% is ${verdict}`, () => {
     const r = assess({ indoorT, indoorRh, outdoorT, outdoorRh });
     assert.equal(r.indoorAh.toFixed(2), inAh.toFixed(2));
-    assert.equal(r.outdoorAh.toFixed(2), outAh.toFixed(2));
-    assert.equal(r.difference.toFixed(2), diff.toFixed(2));
+    assert.equal(absoluteHumidity(outdoorT, outdoorRh).toFixed(2), outAh.toFixed(2));
+    assert.equal((r.indoorAh - absoluteHumidity(outdoorT, outdoorRh)).toFixed(2), diff.toFixed(2));
     assert.equal(r.verdict, verdict);
     assert.equal(r.second, `temp_${temp}`);
   });
@@ -27,10 +28,10 @@ for (const [indoorT, indoorRh, outdoorT, outdoorRh, inAh, outAh, diff, verdict, 
 test('verdict limits are exact and use unrounded values', () => {
   assert.equal(verdictFor(1.0), 'open');
   assert.equal(verdictFor(0.9999), 'brief');
-  assert.equal(verdictFor(0.3), 'brief');
-  assert.equal(verdictFor(0.2999), 'neutral');
-  assert.equal(verdictFor(-0.2999), 'neutral');
-  assert.equal(verdictFor(-0.3), 'closed');
+  assert.equal(verdictFor(0.5), 'brief');
+  assert.equal(verdictFor(0.4999), 'neutral');
+  assert.equal(verdictFor(-0.4999), 'neutral');
+  assert.equal(verdictFor(-0.5), 'closed');
 });
 
 test('temperature line', () => {
@@ -58,6 +59,7 @@ test('tips', () => {
   assert.deepEqual(tips({ outdoorT: -1 }), ['shortAiring', 'frost']);
   assert.deepEqual(tips({ outdoorT: -1, room: 'apartment' }), ['shortAiring']);
   assert.deepEqual(tips({ outdoorT: -1, indoorT: 8, focus: 'cooling' }), ['frost']);
+  assert.deepEqual(tips({ focus: 'cooling' }), ['longAiring']);
 });
 
 test('number entry', () => {
@@ -77,17 +79,19 @@ test('number entry', () => {
 });
 
 test('cooling limits', () => {
-  const expected = [[3, 'open'], [2.99, 'brief'], [1, 'brief'], [0.99, 'neutral'], [-0.99, 'neutral'], [-1, 'closed']];
+  const expected = [[2, 'open'], [1.99, 'brief'], [1, 'brief'], [0.99, 'neutral'], [-0.99, 'neutral'], [-1, 'closed']];
   for (const [colder, verdict] of expected) assert.equal(coolingVerdictFor(colder), verdict);
-  assert.equal(assess({ indoorT: 8.2, indoorRh: 70, outdoorT: 5.2, outdoorRh: 70, focus: 'cooling' }).verdict, 'open');
+  assert.equal(assess({ indoorT: 8.2, indoorRh: 70, outdoorT: 6.2, outdoorRh: 70, focus: 'cooling' }).verdict, 'open');
 });
 
 test('cooling when airing adds moisture: the basement stays closed, the apartment gets a warning', () => {
-  const night = { indoorT: 24, indoorRh: 50, outdoorT: 19, outdoorRh: 85, focus: 'cooling' };
+  const night = { indoorT: 24, indoorRh: 50, outdoorT: 21, outdoorRh: 85, focus: 'cooling' };
   const basement = assess({ ...night, room: 'basement' });
   assert.deepEqual([basement.verdict, basement.headline, basement.second], ['closed', 'verdict_closed', 'temp_coolsButDamper']);
   const apartment = assess({ ...night, room: 'apartment' });
   assert.deepEqual([apartment.verdict, apartment.headline, apartment.second], ['open', 'cooling_open', 'moisture_warning']);
+  // Adds moisture too, but stays below 12 g/kg.
+  assert.equal(assess({ ...night, outdoorT: 18, room: 'apartment' }).second, 'moisture_fine');
 });
 
 test('cooling: other second lines', () => {
@@ -106,4 +110,20 @@ test('drying does not depend on the room', () => {
   for (const room of ['basement', 'apartment']) {
     assert.equal(assess({ indoorT: 24, indoorRh: 50, outdoorT: 19, outdoorRh: 85, room }).verdict, 'closed');
   }
+});
+
+test('outdoor air is compared after warming to room temperature', () => {
+  // Same values as in the German mould guide (UBA), table 7: 80% air warmed to 20 °C.
+  assert.equal(broughtInside(0, 80, 20).rh.toFixed(0), '21');
+  assert.equal(broughtInside(10, 80, 20).rh.toFixed(0), '42');
+  const cool = assess({ indoorT: 15, indoorRh: 70, outdoorT: 5, outdoorRh: 95 });
+  assert.equal(cool.outdoorRhInside.toFixed(0), '49');
+  assert.equal(cool.verdict, 'open');
+  assert.equal(assess({ indoorT: 15, indoorRh: 70, outdoorT: 12, outdoorRh: 95 }).verdict, 'closed');
+  // Same temperature: nothing to convert.
+  assert.equal(broughtInside(16, 66, 16).ah.toFixed(6), absoluteHumidity(16, 66).toFixed(6));
+});
+
+test('12 g of water per kg is a dew point of about 17 °C', () => {
+  assert.ok(waterPerKg(16.5, 100) < 12 && waterPerKg(17, 100) > 12);
 });

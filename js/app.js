@@ -3,27 +3,10 @@ import { assess, readNumber } from './rules.js';
 import { advise, judgeHours } from './forecast.js';
 import { drawChart } from './chart.js';
 import { fetchWeather, isOutdated, locate, searchPlaces } from './weather.js';
+import { store } from './store.js';
 import { LOCALES, TEXTS, pickLanguage, translate } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
-
-// All bentoshu.github.io sites share one storage, hence the prefix.
-const store = {
-  read(key) {
-    try {
-      return JSON.parse(localStorage.getItem(`kellerluft-${key}`));
-    } catch {
-      return null;
-    }
-  },
-  write(key, value) {
-    try {
-      localStorage.setItem(`kellerluft-${key}`, JSON.stringify(value));
-    } catch {
-      // Private mode or full storage: the app works without remembering.
-    }
-  },
-};
 
 const FIELDS = {
   outdoorT: { group: 'outdoor', kind: 'temperature', unit: '°C' },
@@ -56,10 +39,10 @@ const state = {
 // Raised by every new request and every typed outdoor value, so late answers can be dropped.
 let outdoorVersion = 0;
 
-/** Some texts have their own version for the apartment, named `<key>_apartment`. */
+/** Some texts have their own version for a room or focus, named like `<key>_apartment`. */
 const t = (key, values) => {
-  const own = `${key}_${state.room}`;
-  return translate(state.language, own in TEXTS[state.language] ? own : key, values);
+  const own = [`${key}_${state.room}`, `${key}_${state.focus}`].find((k) => k in TEXTS[state.language]);
+  return translate(state.language, own ?? key, values);
 };
 
 function formatTime(at) {
@@ -199,7 +182,7 @@ function renderVerdict({ values, missing }, outdated) {
     setText($('verdict-second'), '');
     $('verdict-old').hidden = true;
     setList($('tips'), missing.map((name) => t(name)));
-    for (const id of ['ah-indoor', 'ah-outdoor', 'ah-difference', 'colder']) setText($(id), '–');
+    for (const id of ['ah-indoor', 'ah-outdoor', 'ah-difference', 'rh-inside', 'colder']) setText($(id), '–');
     return null;
   }
   const { room, focus } = state;
@@ -212,6 +195,8 @@ function renderVerdict({ values, missing }, outdated) {
   setText($('ah-indoor'), formatWater(result.indoorAh));
   setText($('ah-outdoor'), formatWater(result.outdoorAh));
   setText($('ah-difference'), formatWater(result.difference));
+  const rh = Math.round(result.outdoorRhInside);
+  setText($('rh-inside'), rh > 100 ? t('condenses') : `${rh}%`);
   setText($('colder'), `${formatNumber(result.colder, 1)} °C`);
   return result;
 }
