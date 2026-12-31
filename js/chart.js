@@ -1,9 +1,11 @@
 // Bar chart of the coming hours: above the line airing helps the focus, below it hurts.
 
-const WIDTH = 336;
+// Drawn close to its real size, so that the labels stay readable on phones and don't balloon on desktops.
+export const NARROW = { width: 336, height: 132 };
+export const WIDE = { width: 608, height: 220 };
+
 const LEFT = 26;
 const TOP = 12;
-const BOTTOM = 112;
 const GAP = 2;
 
 function shape(name, attributes, text) {
@@ -23,8 +25,11 @@ function barPath(x, width, zero, end) {
 
 let drawn = '';
 
-export function drawChart(svg, { judged, periods, selected, formatHour }) {
+export function drawChart(svg, { judged, periods, selected, formatHour, size }) {
+  const { width: WIDTH, height } = size;
+  const BOTTOM = height - 20;
   const signature = JSON.stringify([
+    WIDTH,
     judged.map((h) => [h.at, h.effect, h.verdict]),
     periods.map((p) => [p.start, p.end]),
     selected?.at,
@@ -32,6 +37,7 @@ export function drawChart(svg, { judged, periods, selected, formatHour }) {
   ]);
   if (signature === drawn) return;
   drawn = signature;
+  svg.setAttribute('viewBox', `0 0 ${WIDTH} ${height}`);
 
   const effects = judged.map((hour) => hour.effect);
   // At least ±1, so that tiny differences don't look dramatic.
@@ -84,7 +90,7 @@ export function drawChart(svg, { judged, periods, selected, formatHour }) {
     if (new Date(hour.at).getHours() % 6 === 0) {
       const edge = i > judged.length - 2 ? 'end' : 'middle';
       parts.push(
-        shape('text', { x: edge === 'end' ? WIDTH : x(i) + width / 2, y: 129, 'text-anchor': edge }, formatHour(hour.at)),
+        shape('text', { x: edge === 'end' ? WIDTH : x(i) + width / 2, y: height - 3, 'text-anchor': edge }, formatHour(hour.at)),
       );
     }
   });

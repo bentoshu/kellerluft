@@ -248,3 +248,37 @@ th:last-child, td:last-child { padding-left: 1rem; }
 .points { display: grid; gap: 0.4rem; padding-left: 1.1rem; list-style: disc; }
 .sources { margin: 0; padding-left: 1.6rem; }
 .sources li { overflow-wrap: anywhere; }
+
+/* Wide screens: input on the left, answer on the right. Below this width the columns don't exist. */
+.column { display: contents; }
+
+@media (min-width: 60rem) {
+  main {
+    grid-template-columns: 25rem minmax(0, 1fr);
+    align-items: start;
+    gap: 1.25rem;
+    max-width: 68rem;
+    padding-top: 2rem;
+  }
+  header, footer { grid-column: 1 / -1; }
+  header { align-items: center; }
+  h1 { padding-top: 0; font-size: 1.75rem; }
+  .column { display: grid; gap: 1rem; }
+
+  #verdict { padding: 1.5rem; }
+  #verdict-text { font-size: 2rem; }
+  [data-verdict='none'] #verdict-text { font-size: 1.25rem; }
+  #best-day { font-size: 1.5rem; }
+  #hour { min-height: 1.4em; }
+  footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 2rem; }
+
+  /* Info page: one comfortable reading column, limits as a table. */
+  main.info { grid-template-columns: minmax(0, 1fr); max-width: 52rem; }
+  .info section > p, .points { max-width: 65ch; }
+  .limits div { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.5rem; }
+}
+
+@media (hover: hover) {
+  button:not(.primary, [aria-pressed='true']):hover { background: var(--none); }
+  button.primary:hover { filter: brightness(1.1); }
+}

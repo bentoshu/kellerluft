@@ -1,7 +1,7 @@
 // The screen: reads the fields, asks for weather, shows the verdict.
 import { assess, readNumber } from './rules.js';
 import { advise, judgeHours } from './forecast.js';
-import { drawChart } from './chart.js';
+import { NARROW, WIDE, drawChart } from './chart.js';
 import { fetchWeather, isOutdated, locate, searchPlaces } from './weather.js';
 import { store } from './store.js';
 import { LOCALES, TEXTS, pickLanguage, translate } from './i18n.js';
@@ -38,6 +38,10 @@ const state = {
 
 // Raised by every new request and every typed outdoor value, so late answers can be dropped.
 let outdoorVersion = 0;
+
+// Same width as in style.css.
+const wideScreen = window.matchMedia('(min-width: 60rem)');
+const chartSize = () => (wideScreen.matches ? WIDE : NARROW);
 
 /** Some texts have their own version for a room or focus, named like `<key>_apartment`. */
 const t = (key, values) => {
@@ -257,7 +261,13 @@ function renderForecast(values, current) {
   if (!status) {
     setText($('chart-title'), t(`chart_${focus}`));
     const selected = judged.find((hour) => hour.at === state.selectedHour);
-    drawChart($('bars'), { judged, periods: [day, night].filter(Boolean), selected, formatHour });
+    drawChart($('bars'), {
+      judged,
+      periods: [day, night].filter(Boolean),
+      selected,
+      formatHour,
+      size: chartSize(),
+    });
     setText(
       $('hour'),
       selected
@@ -514,7 +524,7 @@ for (const type of ['pointerdown', 'pointermove']) {
     if (type === 'pointermove' && event.pointerType !== 'mouse' && event.buttons === 0) return;
     const box = $('bars').getBoundingClientRect();
     const bars = [...$('bars').querySelectorAll('[data-at]')];
-    const x = ((event.clientX - box.left) / box.width) * 336;
+    const x = ((event.clientX - box.left) / box.width) * chartSize().width;
     const distance = (bar) => Math.abs(Number(bar.dataset.x) - x);
     const nearest = bars.reduce((a, b) => (distance(b) < distance(a) ? b : a));
     if (state.selectedHour === Number(nearest.dataset.at)) return;
@@ -525,6 +535,7 @@ for (const type of ['pointerdown', 'pointermove']) {
 
 // Values grow old while the app stays open or sits in the background.
 setInterval(render, 60_000);
+wideScreen.addEventListener('change', render);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) render();
 });

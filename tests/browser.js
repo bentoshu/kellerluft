@@ -354,6 +354,31 @@ checks['info page, both languages'] = async (device) => {
   await context.close();
 };
 
+// Runs once, because it needs a computer screen instead of a phone.
+const desktopCheck = async () => {
+  const { page, context } = await open('Desktop Chrome', { ...here, viewport: { width: 1280, height: 800 } });
+  await type(page, { indoorT: '16', indoorRh: '71' });
+  await page.click('#locate');
+  await page.waitForSelector('#chart:visible');
+  const box = (selector) => page.locator(selector).boundingBox();
+  const [outdoor, answer] = [await box('#outdoor-fields'), await box('#verdict')];
+  assert.ok(answer.x > outdoor.x + outdoor.width, 'the answer is beside the input');
+  assert.ok(answer.y + answer.height < 800, 'the answer is visible without scrolling');
+  const chart = await box('#bars');
+  await page.mouse.move(chart.x + chart.width - 4, chart.y + 60);
+  assert.match(await text(page, '#hour'), /^18:00/);
+  await page.setViewportSize({ width: 959, height: 800 });
+  assert.ok((await box('#verdict')).y > (await box('#indoor-fields')).y, 'one column below the limit');
+  // The chart is redrawn just after the resize. Fails by timeout if it never is.
+  await page.waitForSelector('#bars[viewBox="0 0 336 132"]', { timeout: 5000 });
+  for (const width of [960, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+  }
+  assert.deepEqual(page.problems, []);
+  await context.close();
+};
+
 let failed = 0;
 await Promise.all(
   ['iPhone 15', 'Pixel 7'].map(async (device) => {
@@ -368,6 +393,14 @@ await Promise.all(
     }
   }),
 );
+
+try {
+  await desktopCheck();
+  console.log('ok   Desktop: two columns');
+} catch (error) {
+  failed += 1;
+  console.log(`FAIL Desktop: two columns\n     ${error.message}`);
+}
 
 if (shots) {
   const scenes = [
@@ -401,6 +434,20 @@ if (shots) {
     await page.goto(`${address}info.html`);
     await page.waitForSelector('.limits');
     await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+    await context.close();
+  }
+}
+
+if (shots) {
+  for (const [name, colorScheme, locale] of [['desktop-light-de', 'light', 'de-CH'], ['desktop-dark-en', 'dark', 'en-GB']]) {
+    const { page, context } = await open('Desktop Chrome', { ...here, colorScheme, locale, viewport: { width: 1280, height: 800 } });
+    await type(page, { indoorT: '16', indoorRh: '71' });
+    await page.click('#locate');
+    await page.waitForSelector('#chart:visible');
+    await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+    await page.goto(`${address}info.html`);
+    await page.waitForSelector('.limits');
+    await page.screenshot({ path: `${shots}/${name}-info.png`, fullPage: true });
     await context.close();
   }
 }

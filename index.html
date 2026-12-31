@@ -26,6 +26,8 @@
       </div>
     </header>
 
+    <!-- The two columns only exist on wide screens, see style.css. -->
+    <div class="column">
     <div class="choices">
       <div class="choice" role="group" data-t-label="chooseRoom">
         <button type="button" data-room="basement" data-t="room_basement"></button>
@@ -72,6 +74,9 @@
       </label>
     </section>
 
+    </div>
+
+    <div class="column">
     <section id="verdict" aria-live="polite" data-verdict="none">
       <p id="verdict-text"></p>
       <p id="verdict-second"></p>
@@ -125,6 +130,8 @@
         <div><dt data-t="source"></dt><dd id="detail-source"></dd></div>
       </dl>
     </details>
+
+    </div>
 
     <footer>
       <p><a href="info.html" data-t="infoLink"></a></p>
