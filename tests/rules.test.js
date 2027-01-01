@@ -42,7 +42,7 @@ test('temperature line', () => {
 });
 
 test('tips', () => {
-  const base = { indoorT: 16, indoorRh: 60, outdoorT: 12, laundry: false, verdict: 'open' };
+  const base = { indoorT: 16, indoorRh: 60, outdoorT: 12, verdict: 'open' };
   const tips = (change) => tipsFor({ ...base, ...change });
   assert.deepEqual(tips({}), []);
   assert.deepEqual(tips({ indoorT: 9.9 }), ['coldRoom']);
@@ -52,9 +52,6 @@ test('tips', () => {
   assert.deepEqual(tips({ outdoorT: 4.9, verdict: 'neutral' }), []);
   assert.deepEqual(tips({ outdoorT: 5 }), []);
   assert.deepEqual(tips({ indoorRh: 75 }), ['mildew']);
-  assert.deepEqual(tips({ indoorRh: 75, laundry: true }), ['mildew', 'laundryTooDamp']);
-  assert.deepEqual(tips({ indoorRh: 74.9, laundry: true }), ['mildew']);
-  assert.deepEqual(tips({ laundry: true, verdict: 'closed' }), ['laundryClosed']);
   assert.deepEqual(tips({ indoorRh: 69.9 }), []);
   assert.deepEqual(tips({ outdoorT: -1 }), ['shortAiring', 'frost']);
   assert.deepEqual(tips({ outdoorT: -1, room: 'apartment' }), ['shortAiring']);

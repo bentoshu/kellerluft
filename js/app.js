@@ -1,6 +1,7 @@
 // The screen: reads the fields, asks for weather, shows the verdict.
 import { assess, readNumber } from './rules.js';
-import { advise, judgeHours } from './forecast.js';
+import { HOUR_MS, advise, judgeHours } from './forecast.js';
+import { adviseLaundry } from './laundry.js';
 import { NARROW, WIDE, drawChart } from './chart.js';
 import { fetchWeather, isOutdated, locate, searchPlaces } from './weather.js';
 import { store } from './store.js';
@@ -65,11 +66,17 @@ const formatNumber = (value, digits) =>
 /** "today, 13:00–16:00". A date only appears for a place or day further away. */
 function formatPeriod({ start, end }) {
   const date = new Date(start);
+  return `${t(dayOf(date))}, ${formatHour(start)}–${formatHour(end)}`;
+}
+
+function dayOf(date) {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
-  const day = date.toDateString() === tomorrow.toDateString() ? 'tomorrow' : 'today';
-  return `${t(day)}, ${formatHour(start)}–${formatHour(end)}`;
+  return date.toDateString() === tomorrow.toDateString() ? 'tomorrow' : 'today';
 }
+
+/** Drying times are estimates, so they are rounded up to the next half hour. */
+const formatDry = (at) => formatHour(Math.ceil(at / (HOUR_MS / 2)) * (HOUR_MS / 2));
 
 const formatHour = (at) =>
   new Intl.DateTimeFormat(LOCALES[state.language], { hour: '2-digit', minute: '2-digit' }).format(at);
@@ -190,7 +197,7 @@ function renderVerdict({ values, missing }, outdated) {
     return null;
   }
   const { room, focus } = state;
-  const result = assess({ ...values, laundry: $('laundry').checked, room, focus });
+  const result = assess({ ...values, room, focus });
   box.dataset.verdict = result.verdict;
   setText($('verdict-text'), t(result.headline));
   setText($('verdict-second'), t(result.second));
@@ -290,6 +297,30 @@ function renderForecast(values, current) {
   }
 }
 
+function renderLaundry({ indoorRh }, current) {
+  $('laundry-card').hidden = !$('laundry').checked;
+  if ($('laundry-card').hidden) return;
+  const { forecast } = state;
+  const { where, dryAt, outside, indoors, next } = adviseLaundry({
+    hours: forecast?.hours ?? [],
+    covered: $('covered').checked,
+    indoorRh,
+    difference: current?.difference,
+  });
+  setText($('laundry-where'), t(`laundry_${where}`, { time: dryAt && formatDry(dryAt) }));
+  show('laundry-next', next && t('laundryNext', {
+    day: t(dayOf(new Date(next.start))), start: formatHour(next.start), time: formatDry(next.dryAt),
+  }));
+  const reasons = [];
+  if (outside) {
+    const reason = outside.reason === 'unknown' && !forecast ? 'noPlace' : outside.reason;
+    reasons.push(t(`outside_${reason}`, { time: outside.at && formatHour(outside.at) }));
+    reasons.push(t(`indoors_${indoors ?? 'unknown'}`, { rh: indoorRh && formatNumber(indoorRh, 0) }));
+  }
+  setList($('laundry-reasons'), reasons);
+  $('laundry-old').hidden = !forecast || !isOutdated(forecast.at);
+}
+
 function render() {
   const outdated = renderOutdoor();
   const { indoor } = state;
@@ -298,7 +329,9 @@ function render() {
     indoor ? t(indoor.restored ? 'restored' : 'readFrom', { time: formatTime(indoor.at) }) : '',
   );
   const fields = renderFields();
-  renderForecast(fields.values, renderVerdict(fields, outdated));
+  const result = renderVerdict(fields, outdated);
+  renderForecast(fields.values, result);
+  renderLaundry(fields.values, result);
 }
 
 function renderPlaces() {
@@ -429,15 +462,13 @@ function openRoom(room) {
   // Before there were rooms, the basement reading was stored as plain "indoor".
   const saved = store.read(`indoor-${room}`) ?? (room === 'basement' ? store.read('indoor') : null);
   const valid = [saved?.t, saved?.rh, saved?.at].every(Number.isFinite);
-  const { indoorT, indoorRh, laundry, indoor } = visited[room] ?? {
+  const { indoorT, indoorRh, indoor } = visited[room] ?? {
     indoorT: valid ? String(saved.t) : '',
     indoorRh: valid ? String(saved.rh) : '',
-    laundry: false,
     indoor: valid ? { at: saved.at, restored: true } : null,
   };
   inputs.indoorT.value = indoorT;
   inputs.indoorRh.value = indoorRh;
-  $('laundry').checked = laundry;
   state.indoor = indoor;
 }
 
@@ -445,7 +476,6 @@ function switchRoom(room) {
   visited[state.room] = {
     indoorT: inputs.indoorT.value,
     indoorRh: inputs.indoorRh.value,
-    laundry: $('laundry').checked,
     indoor: state.indoor,
   };
   openRoom(room);
@@ -501,6 +531,11 @@ $('retry').addEventListener('click', () => state.retry());
 $('open-search').addEventListener('click', () => showSearch($('search').hidden));
 $('search').addEventListener('submit', search);
 $('laundry').addEventListener('change', render);
+$('covered').checked = store.read('covered') === true;
+$('covered').addEventListener('change', () => {
+  store.write('covered', $('covered').checked);
+  render();
+});
 
 function onChoice(name, choose) {
   for (const button of document.querySelectorAll(`[data-${name}]`)) {

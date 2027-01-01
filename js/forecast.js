@@ -2,6 +2,7 @@
 import { assess, isGood } from './rules.js';
 
 export const HOUR_MS = 60 * 60_000;
+export const AIRING_HOURS = 24; // the forecast reaches further, for laundry hung up tomorrow
 export const DAY_FROM = 6; // o'clock
 export const DAY_UNTIL = 22;
 export const PERIOD_SHARE = 0.8; // neighbouring hours with this share of the best effect belong to the period
@@ -16,10 +17,11 @@ export function isDaytime(at) {
 /** Judges every hour that is not over yet with the same rules as the current verdict. */
 export const judgeHours = (hours, indoor, now = Date.now()) =>
   hours
+    .slice(0, AIRING_HOURS)
     .filter((hour) => hour.at + HOUR_MS > now)
     .map((hour) => ({
       ...hour,
-      ...assess({ ...indoor, laundry: false, outdoorT: hour.t, outdoorRh: hour.rh }),
+      ...assess({ ...indoor, outdoorT: hour.t, outdoorRh: hour.rh }),
     }));
 
 /** The strongest hour of day or night with its similar neighbours, or null. */

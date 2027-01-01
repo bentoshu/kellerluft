@@ -38,16 +38,31 @@ async function getJson(url) {
 }
 
 export function forecastUrl({ lat, lon }) {
-  return `${FORECAST_URL}?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m&hourly=temperature_2m,relative_humidity_2m&forecast_hours=24&timezone=auto`;
+  return `${FORECAST_URL}?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m&hourly=temperature_2m,relative_humidity_2m,precipitation,precipitation_probability,wind_speed_10m&wind_speed_unit=ms&forecast_hours=48&timezone=auto`;
 }
 
-/** Hourly values as [{ t, rh, at }]. Empty when missing: the current values still count. */
+/**
+ * Hourly values as [{ t, rh, at, rain, rainProbability, wind }]. Empty when missing: the current
+ * values still count. Rain and wind are null when missing. Open-Meteo gives rain for the hour
+ * before each time, so the rain of an hour stands in the next entry.
+ */
 function parseHours(data) {
   const { time, temperature_2m: ts, relative_humidity_2m: rhs } = data.hourly ?? {};
   if (![time, ts, rhs].every(Array.isArray)) return [];
+  const number = (name, i) => {
+    const value = data.hourly[name]?.[i];
+    return Number.isFinite(value) ? value : null;
+  };
   return time
-    .map((local, i) => ({ t: ts[i], rh: rhs[i], at: toTimestamp(local, data) }))
-    .filter((hour) => Object.values(hour).every(Number.isFinite));
+    .map((local, i) => ({
+      t: ts[i],
+      rh: rhs[i],
+      at: toTimestamp(local, data),
+      rain: number('precipitation', i + 1),
+      rainProbability: number('precipitation_probability', i + 1),
+      wind: number('wind_speed_10m', i),
+    }))
+    .filter(({ t, rh, at }) => [t, rh, at].every(Number.isFinite));
 }
 
 /** Open-Meteo gives local time at the place without an offset; the offset comes separately. */

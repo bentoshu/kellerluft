@@ -1,9 +1,9 @@
 // Texts of the info page. [1] refers to SOURCES in this order, {name} to a value from rules.js.
-// The sources were read in December 2026. Page numbers are those of the PDF file.
+// The sources were read in December 2026 and January 2027. Page numbers are those of the PDF file.
 
 export const SOURCES = [
   { title: 'National Physical Laboratory (UK): Dew point and relative humidity', url: 'https://www.npl.co.uk/resources/q-a/dew-point-and-relative-humidity' },
-  { title: 'Umweltbundesamt (DE): Schimmelleitfaden, 2024 (PDF, p. 25–26, 58, 78)', url: 'https://www.umweltbundesamt.de/system/files/medien/4031/publikationen/240513_uba_fb_schimmelleitfaden_0.pdf' },
+  { title: 'Umweltbundesamt (DE): Schimmelleitfaden, 2024 (PDF, p. 25–26, 56–58, 78)', url: 'https://www.umweltbundesamt.de/system/files/medien/4031/publikationen/240513_uba_fb_schimmelleitfaden_0.pdf' },
   { title: 'Bundesamt für Energie (CH): Konditionierung von Kellerräumen in Wohngebäuden, 2020 (PDF, p. 1–5)', url: 'https://pubdb.bfe.admin.ch/de/publication/download/10366' },
   { title: 'Bundesamt für Gesundheit (CH): Vorsicht Schimmel (PDF, p. 5)', url: 'https://www.bag.admin.ch/dam/de/sd-web/wBJWq1KVfpS-/vorsicht-schimmel.pdf' },
   { title: 'Umweltbundesamt (DE): Wie lüfte ich richtig? Tipps und Tricks zur Schimmelvermeidung', url: 'https://www.umweltbundesamt.de/themen/gesundheit/umwelteinfluesse-auf-den-menschen/schimmel/richtig-lueften-schimmelbildung-vermeiden' },
@@ -12,6 +12,7 @@ export const SOURCES = [
   { title: 'Verbraucherzentrale (DE): Wohnung kühlen: Was hilft gegen Hitze zu Hause?', url: 'https://www.verbraucherzentrale.de/wissen/energie/energetische-sanierung/wohnung-kuehlen-was-hilft-gegen-hitze-zu-hause-27952' },
   { title: 'Hochschule Luzern (CH): Interpretation (room temperature and humidity)', url: 'https://hslu-ige-laes.github.io/lcm/docs/modules/roomTempHum/interpretation' },
   { title: 'University of Maine: Storage Conditions, Fruits and Vegetables', url: 'https://extension.umaine.edu/publications/4135e/' },
+  { title: 'Umweltbundesamt (DE): Wäschetrockner: Bei Kauf und Nutzung auf Energieeffizienz achten', url: 'https://www.umweltbundesamt.de/umwelttipps-fuer-den-alltag/waeschetrockner-bei-kauf-nutzung-auf' },
 ];
 
 const FORMULA = 'g/m³ = 216.7 · RH/100 · 6.112 · e^(17.62 · T / (243.12 + T)) / (273.15 + T)';
@@ -64,12 +65,26 @@ export const INFO = {
         limits: [
           { limit: '40 to 60%', meaning: 'Good humidity for living spaces.', basis: 'Source [5].' },
           { limit: 'From {mildew}% in the room', meaning: 'The risk of mildew rises.', basis: 'Mildew can grow from 70% directly on a surface, and many kinds from 80% [2]. At {mildew}% in the room, a wall that is 2 °C colder already has {wall}%.' },
-          { limit: 'From {laundry}%', meaning: 'Too damp for drying laundry.', basis: 'Our choice.' },
           { limit: 'Below {coldRoom} °C in the room', meaning: 'Dries slowly.', basis: 'The {coldRoom} °C are our choice. In the Swiss study, heating alone did not prevent mildew, but a dehumidifier did [3].' },
           { limit: 'Below {frost} °C outside', meaning: 'Protect stored food from frost.', basis: 'Potatoes freeze at −0.6 °C [10].' },
         ],
         paragraphs: [
           'Dry and good for food do not always go together. Potatoes and apples keep best at 90 to 95% humidity, onions at 65 to 70% [10]. If the basement is dry, keep potatoes and apples in crates or bags with holes (our tip, no source).',
+        ],
+      },
+      {
+        heading: 'Drying laundry',
+        paragraphs: [
+          'The app checks outside first, then the chosen room, then the tumble dryer. This follows the advice to dry outside or in a well-aired room if possible [11].',
+          'Outside, it estimates the drying time from temperature, humidity and wind. It ignores the sun, so on a sunny day laundry is often dry earlier.',
+        ],
+        limits: [
+          { limit: 'About {usualHours} hours', meaning: 'Drying time at {usualT} °C, {usualRh}% and light wind.', basis: 'Our choice: we found no measured drying times.' },
+          { limit: '{longest} hours, until {evening}:00', meaning: 'Longest drying time outside.', basis: 'Our choice.' },
+          { limit: 'From {rainProbability}% or {rain} mm', meaning: 'Rain rules out a place without cover.', basis: 'Our choice, for every hour until the laundry is dry.' },
+          { limit: 'From {mildew}% in the room', meaning: 'Too damp for laundry.', basis: 'Spun laundry releases 50 to 200 g of water per hour and should not dry in humid rooms in the cold season [2]. The {mildew}% are the mildew limit above.' },
+          { limit: 'Airing removes less than {brief} g/m³', meaning: 'The moisture would stay in the room.', basis: 'Our choice.' },
+          { limit: '5 to 10 minutes', meaning: 'Air this long several times while laundry dries indoors.', basis: 'Source [11]. “Several times” is our choice.' },
         ],
       },
       {
@@ -84,7 +99,7 @@ export const INFO = {
     ],
     sources: {
       heading: 'Sources',
-      note: 'Read in December 2026. “Our choice” means: no source gives an exact number.',
+      note: 'Read in December 2026 and January 2027. “Our choice” means: no source gives an exact number.',
     },
   },
   de: {
@@ -134,12 +149,26 @@ export const INFO = {
         limits: [
           { limit: '40 bis 60%', meaning: 'Gute Feuchtigkeit für Wohnräume.', basis: 'Quelle [5].' },
           { limit: 'Ab {mildew}% im Raum', meaning: 'Das Schimmelrisiko steigt.', basis: 'Schimmel kann ab 70% direkt an einer Oberfläche wachsen, viele Arten ab 80% [2]. Bei {mildew}% im Raum hat eine 2 °C kältere Wand schon {wall}%.' },
-          { limit: 'Ab {laundry}%', meaning: 'Zu feucht, um Wäsche zu trocknen.', basis: 'Eigene Wahl.' },
           { limit: 'Unter {coldRoom} °C im Raum', meaning: 'Trocknet langsam.', basis: 'Die {coldRoom} °C sind eigene Wahl. In der Schweizer Studie verhinderte Heizen allein den Schimmel nicht, ein Entfeuchter schon [3].' },
           { limit: 'Unter {frost} °C draussen', meaning: 'Gelagerte Lebensmittel vor Frost schützen.', basis: 'Kartoffeln gefrieren bei −0.6 °C [10].' },
         ],
         paragraphs: [
           'Trocken und gut für Lebensmittel passt nicht immer zusammen. Kartoffeln und Äpfel halten am besten bei 90 bis 95% Feuchtigkeit, Zwiebeln bei 65 bis 70% [10]. Ist der Keller trocken, lagere Kartoffeln und Äpfel in Kisten oder gelochten Säcken (eigener Tipp, ohne Quelle).',
+        ],
+      },
+      {
+        heading: 'Wäsche trocknen',
+        paragraphs: [
+          'Die App prüft zuerst draussen, dann den gewählten Raum, dann den Tumbler. Das folgt dem Rat, Wäsche möglichst draussen oder in einem gut belüfteten Raum zu trocknen [11].',
+          'Draussen schätzt sie die Trocknungszeit aus Temperatur, Feuchtigkeit und Wind. Die Sonne zählt nicht mit, an sonnigen Tagen ist die Wäsche also oft früher trocken.',
+        ],
+        limits: [
+          { limit: 'Etwa {usualHours} Stunden', meaning: 'Trocknungszeit bei {usualT} °C, {usualRh}% und leichtem Wind.', basis: 'Eigene Wahl: Wir haben keine gemessenen Trocknungszeiten gefunden.' },
+          { limit: '{longest} Stunden, bis {evening}:00', meaning: 'Längste Trocknungszeit draussen.', basis: 'Eigene Wahl.' },
+          { limit: 'Ab {rainProbability}% oder {rain} mm', meaning: 'Regen schliesst einen Platz ohne Dach aus.', basis: 'Eigene Wahl, für jede Stunde, bis die Wäsche trocken ist.' },
+          { limit: 'Ab {mildew}% im Raum', meaning: 'Zu feucht für Wäsche.', basis: 'Geschleuderte Wäsche gibt 50 bis 200 g Wasser pro Stunde ab und soll in der kalten Jahreszeit nicht in feuchten Räumen trocknen [2]. Die {mildew}% sind die Schimmelgrenze oben.' },
+          { limit: 'Lüften entfernt weniger als {brief} g/m³', meaning: 'Die Feuchtigkeit bliebe im Raum.', basis: 'Eigene Wahl.' },
+          { limit: '5 bis 10 Minuten', meaning: 'So lange mehrmals lüften, während Wäsche drinnen trocknet.', basis: 'Quelle [11]. «Mehrmals» ist eigene Wahl.' },
         ],
       },
       {
@@ -154,7 +183,7 @@ export const INFO = {
     ],
     sources: {
       heading: 'Quellen',
-      note: 'Gelesen im Dezember 2026. «Eigene Wahl» heisst: Keine Quelle nennt eine genaue Zahl.',
+      note: 'Gelesen im Dezember 2026 und Januar 2027. «Eigene Wahl» heisst: Keine Quelle nennt eine genaue Zahl.',
     },
   },
 };

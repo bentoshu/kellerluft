@@ -1,5 +1,7 @@
 // Builds the info page. Limits and examples come from rules.js, so they always match the app.
 import * as rules from './rules.js';
+import * as laundry from './laundry.js';
+import { DAY_UNTIL } from './forecast.js';
 import { store } from './store.js';
 import { LOCALES, pickLanguage } from './i18n.js';
 import { INFO, SOURCES } from './info-texts.js';
@@ -30,7 +32,13 @@ const VALUES = {
   coolClosed: number(-rules.COOL_CLOSED_FROM),
   muggy: number(rules.MUGGY_FROM),
   mildew: number(rules.MILDEW_FROM),
-  laundry: number(rules.LAUNDRY_TOO_DAMP_FROM),
+  usualHours: number(laundry.USUAL_HOURS),
+  usualT: number(laundry.USUAL_DAY.t),
+  usualRh: number(laundry.USUAL_DAY.rh),
+  longest: number(laundry.LONGEST_HOURS),
+  evening: number(DAY_UNTIL),
+  rainProbability: number(laundry.RAIN_PROBABILITY_FROM),
+  rain: number(laundry.RAIN_FROM, 1),
   coldRoom: number(rules.COLD_ROOM_BELOW),
   shortAiring: number(rules.SHORT_AIRING_BELOW),
   frost: number(rules.FROST_BELOW),

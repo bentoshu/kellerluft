@@ -282,3 +282,7 @@ th:last-child, td:last-child { padding-left: 1rem; }
   button:not(.primary, [aria-pressed='true']):hover { background: var(--none); }
   button.primary:hover { filter: brightness(1.1); }
 }
+
+/* Laundry */
+#laundry-where { font-size: 1.25rem; font-weight: 700; }
+#laundry-reasons { display: grid; gap: 0.25rem; margin: 0.4rem 0; padding: 0; }

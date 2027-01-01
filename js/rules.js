@@ -18,7 +18,6 @@ export const COLD_ROOM_BELOW = 10; // °C indoors
 export const SHORT_AIRING_BELOW = 5; // °C outdoors
 export const MUGGY_FROM = 12; // g of water per kg of outdoor air
 export const FROST_BELOW = 0; // °C outdoors
-export const LAUNDRY_TOO_DAMP_FROM = 75; // % indoors
 export const MILDEW_FROM = 70; // % indoors
 
 export const LIMITS = {
@@ -28,6 +27,9 @@ export const LIMITS = {
 
 /** Vapour pressure in hPa from °C and % relative humidity (Magnus formula). */
 const vapourPressure = (t, rh) => (rh / 100) * 6.112 * Math.exp((17.62 * t) / (243.12 + t));
+
+/** How strongly air dries wet things: the vapour pressure it still lacks, in hPa. */
+export const dryingPull = (t, rh) => vapourPressure(t, 100) - vapourPressure(t, rh);
 
 /** Absolute humidity in g/m³ from °C and % relative humidity. */
 export const absoluteHumidity = (t, rh) => (216.7 * vapourPressure(t, rh)) / (273.15 + t);
@@ -108,7 +110,7 @@ function judgeCooling({ indoorT, outdoorT, outdoorRh, difference, room }) {
   return { verdict, effect, headline: `cooling_${verdict}`, second };
 }
 
-export function tipsFor({ indoorT, indoorRh, outdoorT, laundry, verdict, room = 'basement', focus = 'drying' }) {
+export function tipsFor({ indoorT, indoorRh, outdoorT, verdict, room = 'basement', focus = 'drying' }) {
   const tips = [];
   const drying = focus === 'drying';
   if (drying && isGood(verdict) && outdoorT < SHORT_AIRING_BELOW) tips.push('shortAiring');
@@ -116,8 +118,6 @@ export function tipsFor({ indoorT, indoorRh, outdoorT, laundry, verdict, room = 
   if (room === 'basement' && isGood(verdict) && outdoorT < FROST_BELOW) tips.push('frost');
   if (indoorRh >= MILDEW_FROM) tips.push('mildew');
   if (drying && indoorT < COLD_ROOM_BELOW) tips.push('coldRoom');
-  if (laundry && indoorRh >= LAUNDRY_TOO_DAMP_FROM) tips.push('laundryTooDamp');
-  if (laundry && verdict === 'closed') tips.push('laundryClosed');
   return tips;
 }
 
@@ -127,7 +127,7 @@ export function tipsFor({ indoorT, indoorRh, outdoorT, laundry, verdict, room = 
  * `headline` and `second` are text keys.
  */
 export function assess({
-  indoorT, indoorRh, outdoorT, outdoorRh, laundry = false, room = 'basement', focus = 'drying',
+  indoorT, indoorRh, outdoorT, outdoorRh, room = 'basement', focus = 'drying',
 }) {
   const indoorAh = absoluteHumidity(indoorT, indoorRh);
   const inside = broughtInside(outdoorT, outdoorRh, indoorT);
@@ -141,7 +141,7 @@ export function assess({
     difference,
     colder: temperatureDifference(indoorT, outdoorT),
     ...judged,
-    tips: tipsFor({ indoorT, indoorRh, outdoorT, laundry, verdict: judged.verdict, room, focus }),
+    tips: tipsFor({ indoorT, indoorRh, outdoorT, verdict: judged.verdict, room, focus }),
   };
 }
 

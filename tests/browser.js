@@ -26,13 +26,16 @@ const address = `http://localhost:${server.address().port}/kellerluft/`;
 
 const browser = await chromium.launch();
 const NOW = new Date('2026-12-30T18:50:00Z');
-// 24 hours from 19:00. Mildest and dampest at first, driest tomorrow from 13:00 to 16:00.
+// 48 hours from 19:00. Mildest and dampest at first, driest tomorrow from 13:00 to 16:00.
 const hourly = (() => {
-  const temps = [12, 12, 12, 11, 11, 11, 11, 11, 10, 10, 10, 10, 10, 10, 9, 8, 6, 5, 1, 0, 1, 6, 8, 9];
+  const temps = [12, 12, 12, 11, 11, 11, 11, 11, 10, 10, 10, 10, 10, 10, 9, 8, 6, 5, 1, 0, 1, 6, 8, 9].flatMap((t, i, all) => (i === 23 ? [t, ...all] : t));
   return {
     time: temps.map((_, i) => new Date(Date.UTC(2026, 11, 30, 19 + i)).toISOString().slice(0, 16)),
     temperature_2m: temps,
     relative_humidity_2m: temps.map(() => 90),
+    precipitation: temps.map(() => 0),
+    precipitation_probability: temps.map(() => 5),
+    wind_speed_10m: temps.map(() => 2),
   };
 })();
 const answer = (t, rh) => ({
@@ -343,13 +346,71 @@ checks['info page, both languages'] = async (device) => {
   assert.match(content, /5 °C und 95% hat nach dem Erwärmen nur noch 49%/);
   assert.match(content, /12 °C und 95% hat nach dem Erwärmen aber noch 78%/);
   assert.doesNotMatch(content, /[{}]|undefined|NaN/);
-  assert.equal(await page.locator('.sources a').count(), 10);
+  assert.equal(await page.locator('.sources a').count(), 11);
   const small = await page.$$eval('a, button', (els) => els.filter((e) => e.getBoundingClientRect().height < 44).length);
   assert.equal(small, 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
   await page.locator('.back').first().click();
   await page.waitForSelector('#outdoorT');
   assert.equal(await text(page, 'h1'), 'Soll ich das Kellerfenster öffnen?');
+  assert.deepEqual(page.problems, []);
+  await context.close();
+};
+
+checks['laundry: outside, indoors or tumble dryer'] = async (device) => {
+  // 31 May, 9:50. Warm and dry, but rain from 11:00 to 13:00.
+  const times = Array.from({ length: 48 }, (_, i) => new Date(Date.UTC(2026, 4, 31, 9 + i)).toISOString().slice(0, 16));
+  const warm = {
+    utc_offset_seconds: 7200,
+    current: { time: '2026-05-31T09:45', temperature_2m: 20, relative_humidity_2m: 50 },
+    hourly: {
+      time: times,
+      temperature_2m: times.map(() => 20),
+      relative_humidity_2m: times.map(() => 50),
+      precipitation: times.map((_, i) => (i === 3 || i === 4 ? 1 : 0)),
+      precipitation_probability: times.map((_, i) => (i === 3 || i === 4 ? 80 : 5)),
+      wind_speed_10m: times.map(() => 2),
+    },
+  };
+  const { page, context } = await open(device, here, (p) => p.clock.install({ time: new Date('2026-05-31T07:50:00Z') }));
+  await context.route('https://api.open-meteo.com/**', (r) =>
+    r.fulfill({ json: warm, headers: { 'access-control-allow-origin': '*' } }));
+  assert.ok(await page.isHidden('#laundry-card'));
+  await page.check('#laundry');
+  assert.equal(await text(page, '#laundry-where'), 'More values needed');
+  assert.match(await text(page, '#laundry-reasons'), /use your location/);
+  await page.click('#locate');
+  await page.waitForFunction(() => /Not outside/.test(document.querySelector('#laundry-where').textContent));
+  assert.match(await text(page, '#laundry-reasons'), /rain is possible from 11:00/);
+  assert.equal(await text(page, '#laundry-next'), 'Good outside: today from 13:00, dry by about 17:00.');
+  await type(page, { indoorT: '22', indoorRh: '60' });
+  assert.equal(await text(page, '#laundry-where'), 'Dry it in the basement');
+  await page.click('[data-room=apartment]');
+  assert.ok(await page.isVisible('#laundry-card'));
+  await type(page, { indoorT: '20', indoorRh: '72' });
+  assert.equal(await text(page, '#laundry-where'), 'Use the tumble dryer');
+  assert.match(await text(page, '#laundry-reasons'), /Apartment: already at 72%/);
+  await page.check('#covered');
+  assert.equal(await text(page, '#laundry-where'), 'Hang it outside. Dry by about 14:00.');
+  assert.ok(await page.isHidden('#laundry-next'));
+  await page.click('[data-language=de]');
+  assert.equal(await text(page, '#laundry-where'), 'Draussen aufhängen. Trocken bis etwa 14:00.');
+  const small = await page.$$eval('.switch', (els) => els.filter((e) => e.getBoundingClientRect().height < 44).length);
+  assert.equal(small, 0);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+  await page.clock.runFor(61 * 60_000);
+  assert.ok(await page.isVisible('#laundry-old'));
+  await page.uncheck('#covered');
+  if (shots && device === 'iPhone 15') {
+    await page.locator('#laundry-card').screenshot({ path: `${shots}/laundry-phone.png` });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.screenshot({ path: `${shots}/laundry-desktop.png`, fullPage: true });
+  }
+  await page.check('#covered');
+  await page.reload();
+  assert.ok(await page.isChecked('#covered'));
+  assert.ok(await page.isHidden('#laundry-card'));
   assert.deepEqual(page.problems, []);
   await context.close();
 };

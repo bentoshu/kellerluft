@@ -119,6 +119,21 @@
       <p id="forecast-note" class="note" data-t="forecastNote" hidden></p>
     </section>
 
+    <section id="laundry-card" aria-labelledby="laundry-title" hidden>
+      <h2 id="laundry-title" data-t="laundryTitle"></h2>
+      <div aria-live="polite">
+        <p id="laundry-where"></p>
+        <p id="laundry-next" hidden></p>
+        <ul id="laundry-reasons"></ul>
+        <p id="laundry-old" class="warning" hidden data-t="laundryOld"></p>
+      </div>
+      <label class="switch">
+        <span data-t="covered"></span>
+        <input type="checkbox" role="switch" id="covered">
+      </label>
+      <p class="note" data-t="laundryNote"></p>
+    </section>
+
     <details class="panel">
       <summary data-t="details"></summary>
       <dl>
