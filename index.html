@@ -28,6 +28,12 @@
 
     <!-- The two columns only exist on wide screens, see style.css. -->
     <div class="column">
+    <details class="panel" id="how-to">
+      <summary data-t="howTo"></summary>
+      <ol id="how-to-steps"></ol>
+      <p id="how-to-tip" class="note" data-t="howToTip"></p>
+    </details>
+
     <div class="choices">
       <div class="choice" role="group" data-t-label="chooseRoom">
         <button type="button" data-room="basement" data-t="room_basement"></button>
@@ -134,7 +140,7 @@
       <p class="note" data-t="laundryNote"></p>
     </section>
 
-    <details class="panel">
+    <details class="panel" id="details">
       <summary data-t="details"></summary>
       <dl>
         <div><dt data-t="waterIndoor"></dt><dd id="ah-indoor"></dd></div>

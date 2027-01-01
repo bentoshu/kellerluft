@@ -96,7 +96,7 @@ const checks = {
       await page.getAttribute('#outdoor-source a', 'href'),
       'https://www.openstreetmap.org/?mlat=47.05&mlon=8.309#map=15/47.05/8.309',
     );
-    await page.click('details.panel summary');
+    await page.click('#details summary');
     assert.equal(await text(page, '#detail-source'), 'Open-Meteo, 19:45 · 47.050, 8.309');
     assert.deepEqual(page.mapRequests, []);
     assert.match(await text(page, '#tips'), /5 to 10 minutes/);
@@ -415,6 +415,32 @@ checks['laundry: outside, indoors or tumble dryer'] = async (device) => {
   await context.close();
 };
 
+checks['how-to: open for new users, then out of the way'] = async (device) => {
+  const { page, context } = await open(device);
+  const isOpen = () => page.evaluate(() => document.querySelector('#how-to').open);
+  assert.ok(await isOpen());
+  assert.equal(await page.locator('#how-to li').count(), 5);
+  assert.match(await text(page, '#how-to'), /Tap “Use my location”[^]*Switch on “Laundry to dry”/);
+  await page.click('[data-language=de]');
+  assert.match(await text(page, '#how-to'), /«Mein Standort»[^]*«Wäsche zu trocknen»[^]*Startbildschirm/);
+  assert.ok((await page.locator('#how-to summary').boundingBox()).height >= 44);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+  await page.reload();
+  assert.ok(await isOpen(), 'still a new user');
+  await type(page, { indoorT: '16', indoorRh: '71' });
+  assert.ok(await isOpen(), 'does not close while in use');
+  await page.reload();
+  assert.equal(await isOpen(), false, 'closed once there is a reading');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.click('#how-to summary');
+  await page.waitForFunction(() => localStorage.getItem('kellerluft-how-to-closed') === 'true');
+  await page.reload();
+  assert.equal(await isOpen(), false, 'stays closed');
+  assert.deepEqual(page.problems, []);
+  await context.close();
+};
+
 // Runs once, because it needs a computer screen instead of a phone.
 const desktopCheck = async () => {
   const { page, context } = await open('Desktop Chrome', { ...here, viewport: { width: 1280, height: 800 } });
@@ -473,6 +499,8 @@ if (shots) {
   ];
   for (const [name, colorScheme, locale, values] of scenes) {
     const { page, context } = await open('iPhone 15', { colorScheme, locale });
+    // The empty scene shows what a new user sees.
+    if (!name.startsWith('empty')) await page.click('#how-to summary');
     await type(page, values);
     if (/open|forecast/.test(name)) {
       await context.grantPermissions(['geolocation']);
@@ -482,7 +510,7 @@ if (shots) {
     }
     if (name.startsWith('forecast')) await page.click('[data-focus=cooling]');
     await page.evaluate(() => document.activeElement.blur());
-    if (name.startsWith('open')) await page.click('details.panel summary');
+    if (name.startsWith('open')) await page.click('#details summary');
     await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
     assert.deepEqual(page.problems, []);
     await context.close();

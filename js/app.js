@@ -135,6 +135,9 @@ function renderTexts() {
   for (const el of document.querySelectorAll('[data-t-label]')) {
     el.setAttribute('aria-label', t(el.dataset.tLabel));
   }
+  // The steps quote the real button names.
+  const names = { useLocation: t('useLocation'), laundry: t('laundry') };
+  setList($('how-to-steps'), [1, 2, 3, 4, 5].map((step) => t(`howTo${step}`, names)));
   for (const [name, { kind }] of Object.entries(FIELDS)) {
     setText(inputs[name].labels[0], t(kind));
   }
@@ -520,6 +523,14 @@ function buildField(name, { group, kind, unit }) {
 // ---------- Start ----------
 
 for (const [name, field] of Object.entries(FIELDS)) buildField(name, field);
+
+// Open for new users only: nobody who closed it once, or has a reading or place, needs it again.
+const isKnownUser = ['how-to-closed', 'place', 'indoor', ...ROOMS.map((room) => `indoor-${room}`)]
+  .some((key) => store.read(key) !== null);
+$('how-to').open = !isKnownUser;
+$('how-to').addEventListener('toggle', () => {
+  if (!$('how-to').open) store.write('how-to-closed', true);
+});
 
 openRoom(state.room);
 

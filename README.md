@@ -8,7 +8,7 @@ You choose the room (basement or apartment) and the focus (drying or cooling), t
 
 ## Privacy
 
-No account, analytics or own server. Coordinates (rounded to about 100 m) and place searches go to Open-Meteo only. Tapping the shown location opens it in OpenStreetMap, which then receives the coordinates too. The last reading per room, the chosen room and focus, whether the place for laundry is covered, place and language are stored on the phone.
+No account, analytics or own server. Coordinates (rounded to about 100 m) and place searches go to Open-Meteo only. Tapping the shown location opens it in OpenStreetMap, which then receives the coordinates too. The last reading per room, the chosen room and focus, whether the place for laundry is covered, whether the how-to was closed, place and language are stored on the phone.
 
 ## Files
 

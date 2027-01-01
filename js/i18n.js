@@ -3,6 +3,13 @@
 export const TEXTS = {
   en: {
     title: 'Should I open the basement window?',
+    howTo: 'How it works',
+    howTo1: 'Choose the room and your goal: drying or cooling.',
+    howTo2: 'Tap “{useLocation}” or search for a place. The app loads the weather.',
+    howTo3: 'Read the room’s temperature and humidity from a hygrometer and type them in.',
+    howTo4: 'The app tells you whether to air now and when the best time is.',
+    howTo5: 'Laundry to dry? Switch on “{laundry}” to see where it dries best.',
+    howToTip: 'Tip: add the app to your home screen from the browser menu. It then opens like any other app.',
     outdoor: 'Outdoors',
     indoor: 'Basement',
     temperature: 'Temperature',
@@ -143,6 +150,13 @@ export const TEXTS = {
   },
   de: {
     title: 'Soll ich das Kellerfenster öffnen?',
+    howTo: 'So funktioniert’s',
+    howTo1: 'Wähle den Raum und das Ziel: trocknen oder kühlen.',
+    howTo2: 'Tippe auf «{useLocation}» oder suche einen Ort. Die App lädt das Wetter.',
+    howTo3: 'Lies Temperatur und Feuchtigkeit im Raum an einem Hygrometer ab und tippe sie ein.',
+    howTo4: 'Die App sagt dir, ob du jetzt lüften sollst und wann die beste Zeit ist.',
+    howTo5: 'Wäsche zu trocknen? Schalte «{laundry}» ein und sieh, wo sie am besten trocknet.',
+    howToTip: 'Tipp: Füge die App über das Menü des Browsers zum Startbildschirm hinzu. Dann öffnet sie sich wie jede andere App.',
     outdoor: 'Draussen',
     indoor: 'Keller',
     temperature: 'Temperatur',
